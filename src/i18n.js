@@ -4,6 +4,20 @@ window.I18N = (() => {
   let lang = 'en';
   const missing = new Set();
   const EN = {
+  "Thư viện": "Packages",
+  "Tên thư viện, ví dụ pygame": "Package name, e.g. pygame",
+  "Cài": "Install",
+  "Đã cài": "Installed",
+  "Thư viện chỉ cài cho Py-num và vẫn giữ nguyên khi cập nhật app.": "Packages are installed for Py-num only and are kept when the app updates.",
+  "Gỡ": "Uninstall",
+  "Chưa cài thư viện nào.": "No packages installed yet.",
+  "Đã cài {p0}.": "Installed {p0}.",
+  "Không cài được {p0}: {p1}": "Couldn't install {p0}: {p1}",
+  "Gỡ {p0}?": "Uninstall {p0}?",
+  "Code nào dùng thư viện này sẽ không chạy được cho tới khi cài lại.": "Code that uses this package won't run until you install it again.",
+  "Đã gỡ {p0}.": "Uninstalled {p0}.",
+  "Cài {p0} rồi chạy lại": "Install {p0} and run again",
+  "Đang cài {p0}…": "Installing {p0}…",
   "Đang tải bản {p0} ở chế độ nền… {p1}%": "Downloading {p0} in the background… {p1}%",
   "Bản {p0} đã sẵn sàng và sẽ tự cài khi bạn đóng app.": "Version {p0} is ready and will install when you close the app.",
   "Py-num tự tải bản mới ở chế độ nền và cài khi bạn đóng app.": "Py-num downloads updates in the background and installs them when you close the app.",

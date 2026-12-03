@@ -468,7 +468,7 @@
     const sec = (info.ms / 1000).toFixed(2);
     if (info.code === 0) termSys(tr('\n■ Chạy xong sau {p0}s', { p0: (sec) }), true);
     else if (info.code === null) termSys(tr('\n■ Đã dừng sau {p0}s', { p0: (sec) }));
-    else { termSys(tr('\n■ Kết thúc với lỗi (mã {p0}) sau {p1}s', { p0: (info.code), p1: (sec) })); markErrorFromStderr(tab); }
+    else { termSys(tr('\n■ Kết thúc với lỗi (mã {p0}) sau {p1}s', { p0: (info.code), p1: (sec) })); markErrorFromStderr(tab); offerInstall(errAll, tab); }
   });
 
   function sameFile(a, b) { return a && b && a.replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase(); }
@@ -485,6 +485,76 @@
     editor.revealLineInCenterIfOutsideViewport(line);
   }
   function clearErr() { if (editor && errDecor.length) errDecor = editor.deltaDecorations(errDecor, []); }
+
+  // ================= Thư viện Python =================
+  // Tên module khi import khác tên gói trên PyPI
+  const MODULE_TO_PKG = {
+    PIL: 'Pillow', cv2: 'opencv-python', sklearn: 'scikit-learn', skimage: 'scikit-image', yaml: 'PyYAML',
+    bs4: 'beautifulsoup4', serial: 'pyserial', dotenv: 'python-dotenv', Crypto: 'pycryptodome', OpenGL: 'PyOpenGL',
+    win32api: 'pywin32', win32con: 'pywin32', attr: 'attrs', dateutil: 'python-dateutil', docx: 'python-docx',
+    pptx: 'python-pptx', fitz: 'PyMuPDF', jwt: 'PyJWT', google: 'google-api-python-client', ursina: 'ursina',
+  };
+  let pkgBusy = false, pkgToTerm = false;
+  async function loadPkgs() {
+    let list = [];
+    try { list = await api.pkg.list(); } catch (e) { $('#pkgList').innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; return; }
+    $('#pkgList').innerHTML = list.length
+      ? list.map((p) => `<div class="pkg-row" title="${esc(p.summary)}"><span class="nm">${esc(p.name)}</span><span class="ver">${esc(p.version)}</span><button class="ic" data-rm="${esc(p.name)}" title="${esc(tr('Gỡ'))}">${icon('trash')}</button></div>`).join('')
+      : `<div class="empty">${esc(tr('Chưa cài thư viện nào.'))}</div>`;
+  }
+  api.pkg.onLog((d) => {
+    const box = $('#pkgLog');
+    box.textContent += d;
+    box.scrollTop = box.scrollHeight;
+    if (pkgToTerm) termWrite(d, 'sys');
+  });
+  async function installPkg(spec, toTerm = false) {
+    spec = String(spec || '').trim();
+    if (!spec || pkgBusy) return false;
+    pkgBusy = true; pkgToTerm = toTerm;
+    $('#pkgBtn').disabled = true;
+    $('#pkgLog').textContent = '';
+    const r = await api.pkg.install(spec).catch((e) => ({ ok: false, error: errMsg(e) }));
+    pkgBusy = false; pkgToTerm = false;
+    $('#pkgBtn').disabled = false;
+    if (r.ok) toast(tr('Đã cài {p0}.', { p0: spec }), 'ok');
+    else toast(tr('Không cài được {p0}: {p1}', { p0: spec, p1: r.error || '' }), 'err', 7000);
+    loadPkgs();
+    return r.ok;
+  }
+  async function uninstallPkg(name) {
+    const ok = await modal({ title: tr('Gỡ {p0}?', { p0: name }), text: tr('Code nào dùng thư viện này sẽ không chạy được cho tới khi cài lại.'), buttons: [{ label: tr('Hủy'), value: null, kind: 'ghost' }, { label: tr('Gỡ'), value: 'ok', kind: 'danger' }] });
+    if (!ok) return;
+    try { await api.pkg.uninstall(name); toast(tr('Đã gỡ {p0}.', { p0: name }), 'ok'); } catch (e) { toast(errMsg(e), 'err'); }
+    loadPkgs();
+  }
+  // Chạy lỗi vì thiếu thư viện: hiện nút cài ngay trong terminal
+  function offerInstall(stderr, tab) {
+    const m = /ModuleNotFoundError: No module named '([\w.]+)'/.exec(stderr);
+    if (!m) return;
+    const mod = m[1].split('.')[0];
+    const pkg = MODULE_TO_PKG[mod] || mod;
+    const btn = document.createElement('button');
+    btn.className = 'term-act';
+    btn.textContent = tr('Cài {p0} rồi chạy lại', { p0: pkg });
+    btn.onclick = async () => {
+      btn.disabled = true;
+      termWrite(`\n${tr('Đang cài {p0}…', { p0: pkg })}\n`, 'sys');
+      const ok = await installPkg(pkg, true);
+      if (ok && tabs.includes(tab)) { if (active !== tab) activate(tab); run(); }
+      else btn.disabled = false;
+    };
+    term().appendChild(btn);
+    term().appendChild(document.createTextNode('\n'));
+    term().scrollTop = term().scrollHeight;
+  }
+  function bindPkgs() {
+    $('#pkgForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (await installPkg($('#pkgIn').value)) $('#pkgIn').value = '';
+    });
+    $('#pkgList').addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (b) uninstallPkg(b.dataset.rm); });
+  }
 
   // ================= Chạy từng dòng =================
   async function startTrace() {
@@ -606,6 +676,7 @@
     if (pane) showPane(pane);
   }
   function showPane(name) {
+    if (name === 'pkgs') loadPkgs();
     $$('.ptab').forEach((b) => b.classList.toggle('active', b.dataset.pane === name));
     $$('.pane').forEach((p) => p.classList.toggle('active', p.id === `pane-${name}`));
   }
@@ -1320,7 +1391,7 @@
     $('#btnNewFolder').onclick = () => createFolder();
     $('#btnRefresh').onclick = loadTree;
     $('#wsName').onclick = openFolder;
-    $('#btnClearTerm').onclick = () => { if ($('#pane-term').classList.contains('active')) termClear(); else if ($('#pane-predict').classList.contains('active')) { $('#predGuess').value = ''; $('#predResult').innerHTML = ''; } else resetTrace(); };
+    $('#btnClearTerm').onclick = () => { if ($('#pane-term').classList.contains('active')) termClear(); else if ($('#pane-pkgs').classList.contains('active')) $('#pkgLog').textContent = ''; else if ($('#pane-predict').classList.contains('active')) { $('#predGuess').value = ''; $('#predResult').innerHTML = ''; } else resetTrace(); };
     $('#btnTogglePanel').onclick = togglePanel;
     $$('.ptab').forEach((b) => { b.onclick = () => { openPanel(b.dataset.pane); }; });
 
@@ -1425,7 +1496,7 @@
     document.addEventListener('mousedown', (e) => { if (!e.target.closest('#menu')) hideMenu(); });
     window.addEventListener('blur', hideMenu);
     window.addEventListener('keydown', onKey, true);
-    bindTabDrag(); bindTreeDrag(); bindEditorDrop();
+    bindTabDrag(); bindTreeDrag(); bindEditorDrop(); bindPkgs();
     $('#tabs').addEventListener('contextmenu', tabMenu);
     $('#tree').addEventListener('keydown', treeKey);
   }

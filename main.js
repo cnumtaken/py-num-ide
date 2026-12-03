@@ -28,6 +28,8 @@ const EN_MAIN = {
   'Mã đã hết hạn, hãy thử lại.': 'The code expired. Please try again.',
   'Bạn đã từ chối đăng nhập.': 'You declined the sign-in.',
   'Bạn chưa đăng nhập GitHub.': "You're not signed in to GitHub.",
+  'Tên thư viện không hợp lệ.': 'That is not a valid package name.',
+  'Đang cài một thư viện khác, hãy đợi xong.': 'Another package is being installed. Please wait for it to finish.',
 };
 // Dịch chuỗi ở tiến trình chính theo ngôn ngữ trong cài đặt
 function tm(s, ...args) {
@@ -72,8 +74,15 @@ function pythonCmd() {
   return { cmd: 'python3', args: [], bundled: false };
 }
 
+// Thư viện người dùng cài được để riêng trong AppData, không mất khi cập nhật app
+const pkgDir = () => path.join(app.getPath('userData'), 'python-packages');
+function pipWheel() {
+  const dir = path.join(resDir, 'pip');
+  try { const f = fs.readdirSync(dir).find((x) => x.endsWith('.whl')); return f ? path.join(dir, f) : null; } catch { return null; }
+}
+
 function pyEnv() {
-  return { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', PYTHONDONTWRITEBYTECODE: '1', PYNUM_LANG: settings.language === 'vi' ? 'vi' : 'en' };
+  return { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', PYTHONDONTWRITEBYTECODE: '1', PYNUM_LANG: settings.language === 'vi' ? 'vi' : 'en', PYNUM_PKGS: pkgDir() };
 }
 
 // ---------- Cài đặt ----------
@@ -381,6 +390,53 @@ ipcMain.handle('trace:run', async (_e, { code, stdinText }) => {
       catch { resolve({ ok: false, error: err || tm('Không ghi được kết quả chạy từng dòng.') }); }
     });
     proc.stdin.end(stdinText || '');
+  });
+});
+
+// ---------- Thư viện Python (pip) ----------
+let pipBusy = false;
+function pipSpawnArgs(pipArgs) {
+  const py = pythonCmd();
+  const whl = pipWheel();
+  if (whl) {
+    // Python đi kèm không có pip: chạy pip trực tiếp từ tệp .whl
+    const code = `import sys; sys.path.insert(0, ${JSON.stringify(whl)}); from pip._internal.cli.main import main; sys.exit(main())`;
+    return { cmd: py.cmd, args: [...py.args, '-c', code, ...pipArgs] };
+  }
+  return { cmd: py.cmd, args: [...py.args, '-m', 'pip', ...pipArgs] };
+}
+function runPkgTool(args) {
+  const py = pythonCmd();
+  return new Promise((resolve, reject) => {
+    execFile(py.cmd, [...py.args, path.join(resDir, 'pkgtool.py'), ...args], { env: pyEnv(), timeout: 60000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 }, (err, out, errOut) => {
+      if (err) return reject(new Error(String(errOut || err.message).trim().split('\n').pop()));
+      try { resolve(JSON.parse(out)); } catch { reject(new Error(String(out).slice(0, 200))); }
+    });
+  });
+}
+ipcMain.handle('pkg:list', () => runPkgTool(['list', pkgDir()]));
+ipcMain.handle('pkg:uninstall', (_e, name) => runPkgTool(['uninstall', pkgDir(), String(name)]));
+ipcMain.handle('pkg:install', async (e, spec) => {
+  spec = String(spec || '').trim();
+  // Chỉ nhận tên gói (có thể kèm phiên bản), không nhận tham số tùy ý
+  if (!/^[A-Za-z0-9][A-Za-z0-9._\-\[\],]*([<>=!~]=?[A-Za-z0-9.*+!\-]+)?$/.test(spec)) throw new Error(tm('Tên thư viện không hợp lệ.'));
+  if (pipBusy) throw new Error(tm('Đang cài một thư viện khác, hãy đợi xong.'));
+  pipBusy = true;
+  await fsp.mkdir(pkgDir(), { recursive: true });
+  const { cmd, args } = pipSpawnArgs(['install', '--target', pkgDir(), '--upgrade', '--disable-pip-version-check', '--no-warn-script-location', '--progress-bar', 'off', spec]);
+  const send = (d) => { if (!e.sender.isDestroyed()) e.sender.send('pkg:log', d); };
+  return new Promise((resolve) => {
+    let err = '';
+    const proc = spawn(cmd, args, { env: pyEnv(), windowsHide: true });
+    proc.stdout.on('data', (d) => send(d.toString('utf8')));
+    proc.stderr.on('data', (d) => { err += d; send(d.toString('utf8')); });
+    proc.on('error', (er) => { err += String(er); });
+    proc.on('close', (code) => {
+      pipBusy = false;
+      log('pip install', spec, 'exit', code);
+      const last = err.trim().split('\n').filter((l) => /^ERROR:/.test(l)).pop() || err.trim().split('\n').pop() || '';
+      resolve(code === 0 ? { ok: true } : { ok: false, error: last.replace(/^ERROR:\s*/, '') });
+    });
   });
 });
 

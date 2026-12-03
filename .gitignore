@@ -3,3 +3,4 @@ dist/
 resources/python/
 *.log
 .DS_Store
+resources/pip/

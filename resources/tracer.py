@@ -128,6 +128,8 @@ def main():
 
     g = {"__name__": "__main__", "__file__": target, "__builtins__": builtins}
     sys.path.insert(0, os.path.dirname(target))
+    if os.environ.get("PYNUM_PKGS"):
+        sys.path.insert(1, os.environ["PYNUM_PKGS"])
     old_input = builtins.input
     builtins.input = fake_input
     sys.stdout = buf

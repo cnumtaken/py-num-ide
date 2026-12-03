@@ -19,7 +19,7 @@ HINTS_VI = {
     "KeyError": "Khóa không có trong dict. Dùng d.get(k) hoặc kiểm tra 'k in d' trước.",
     "AttributeError": "Đối tượng không có thuộc tính/phương thức đó. Ví dụ list có append, chuỗi thì không.",
     "RecursionError": "Đệ quy quá sâu: hàm gọi lại chính nó mà không có điều kiện dừng.",
-    "ModuleNotFoundError": "Không tìm thấy thư viện. Bản Python đi kèm chỉ có thư viện chuẩn.",
+    "ModuleNotFoundError": "Chưa cài thư viện này. Bấm nút Cài ngay bên dưới, hoặc mở tab Thư viện.",
 }
 HINTS_EN = {
     "IndexError": "The index is past the end of the list/string. Indexes start at 0; the last item is a[len(a)-1] or a[-1].",
@@ -32,7 +32,7 @@ HINTS_EN = {
     "KeyError": "That key isn't in the dict. Use d.get(k) or check 'k in d' first.",
     "AttributeError": "The object has no such attribute/method. E.g. lists have append, strings don't.",
     "RecursionError": "Recursion too deep: a function keeps calling itself without a stopping condition.",
-    "ModuleNotFoundError": "Library not found. The bundled Python only includes the standard library.",
+    "ModuleNotFoundError": "This library isn't installed yet. Click Install below, or open the Packages tab.",
 }
 HINTS = HINTS_VI if LANG == "vi" else HINTS_EN
 
@@ -53,6 +53,8 @@ def main() -> None:
     target = os.path.abspath(sys.argv[1])
     sys.argv = [target] + sys.argv[2:]
     sys.path.insert(0, os.path.dirname(target))
+    if os.environ.get("PYNUM_PKGS"):
+        sys.path.insert(1, os.environ["PYNUM_PKGS"])
     if os.environ.get("PYNUM_ECHO_INPUT"):
         # Chế độ so sánh: in lại giá trị đã nhập giống như khi gõ trong terminal
         import builtins

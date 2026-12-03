@@ -28,6 +28,7 @@ contextBridge.exposeInMainWorld('pynum', {
     onOut: on('run:out'), onErr: on('run:err'), onExit: on('run:exit'),
   },
   trace: { run: inv('trace:run') },
+  pkg: { list: inv('pkg:list'), install: inv('pkg:install'), uninstall: inv('pkg:uninstall'), onLog: on('pkg:log') },
   gh: { me: inv('gh:me'), loginStart: inv('gh:loginStart'), loginPoll: inv('gh:loginPoll'), loginCancel: inv('gh:loginCancel'), logout: inv('gh:logout') },
   sync: { push: inv('sync:push'), pull: inv('sync:pull') },
   update: { check: inv('update:check'), download: inv('update:download'), install: inv('update:install'), onEvent: on('update:event') },

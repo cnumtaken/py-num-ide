@@ -36,6 +36,18 @@ jobs:
           Expand-Archive py.zip -DestinationPath resources/python -Force
           resources/python/python.exe --version
 
+      - name: Kèm pip để người dùng cài thư viện
+        shell: pwsh
+        run: |
+          python -m pip download pip==24.3.1 --no-deps --only-binary=:all: -d resources/pip
+          $whl = (Get-ChildItem resources/pip/*.whl).FullName
+          $code = "import sys; sys.path.insert(0, r'$whl'); from pip._internal.cli.main import main; sys.exit(main())"
+          $target = Join-Path $env:RUNNER_TEMP 'pk'
+          resources/python/python.exe -c $code install --target $target --disable-pip-version-check Pillow pyfiglet
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          resources/python/python.exe -c "import sys; sys.path.insert(0, r'$target'); from PIL import Image; import pyfiglet; print('pip + Pillow OK', Image.new('RGB', (2, 2)).size)"
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+
       - name: Build installer và phát hành lên GitHub Releases
         run: npx electron-builder --win --publish always
         env:

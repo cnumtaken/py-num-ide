@@ -11,7 +11,7 @@ Trình code Python gọn nhẹ cho Windows, làm riêng cho việc học và luy
 - **Đăng nhập GitHub** và đồng bộ code qua một Gist bí mật.
 - **Tự cập nhật**: tải bản mới ở chế độ nền, cài khi đóng app.
 - Giao diện tiếng Anh (mặc định) hoặc tiếng Việt: Cài đặt → Giao diện → Ngôn ngữ.
-- Kèm sẵn Python 3.12, không cần cài thêm.
+- Kèm sẵn Python 3.12. Cài thêm thư viện (Pillow, pygame, numpy…) ở tab **Packages**, hoặc bấm nút cài ngay khi chạy báo thiếu thư viện.
 
 ## Tải về
 
