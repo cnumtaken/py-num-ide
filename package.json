@@ -1,0 +1,83 @@
+{
+  "name": "py-num-ide",
+  "productName": "Py-num IDE",
+  "version": "1.0.0",
+  "description": "Trình code Python gọn nhẹ: chạy code, chạy từng dòng xem biến, luyện đoán kết quả, đồng bộ GitHub.",
+  "main": "main.js",
+  "author": "C-num (cnumtaken)",
+  "license": "MIT",
+  "homepage": "https://github.com/cnumtaken/py-num-ide",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/cnumtaken/py-num-ide.git"
+  },
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never",
+    "release": "electron-builder --win --publish always"
+  },
+  "dependencies": {
+    "electron-updater": "6.3.9",
+    "monaco-editor": "0.52.2"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "io.github.cnumtaken.pynumide",
+    "productName": "Py-num IDE",
+    "artifactName": "Py-num-IDE-Setup-${version}.${ext}",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "config.json",
+      "src/**/*",
+      "build/icon.png",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "resources",
+        "to": ".",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Py-num IDE",
+      "uninstallDisplayName": "Py-num IDE",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "cnumtaken",
+        "repo": "py-num-ide",
+        "releaseType": "release"
+      }
+    ]
+  }
+}

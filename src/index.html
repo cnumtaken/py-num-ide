@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="vi" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; worker-src 'self' blob:; connect-src 'self'">
+  <title>Py-num IDE</title>
+  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" data-name="vs/editor/editor.main" href="../node_modules/monaco-editor/min/vs/editor/editor.main.css">
+</head>
+<body>
+  <header id="titlebar">
+    <div class="tb-left">
+      <img class="logo" src="logo.svg" alt="">
+      <span class="brand">Py-num</span>
+      <div class="menu-wrap">
+        <button class="tb-btn" id="btnFileMenu" title="Tệp">Tệp</button>
+      </div>
+      <button class="tb-btn" id="btnPuzzle" title="Câu đố luyện thi: đoán kết quả">Luyện đề</button>
+    </div>
+    <div class="tb-center">
+      <div class="run-group">
+        <button class="run-btn primary" id="btnRun" title="Chạy (F5)"><i data-i="play"></i><span>Chạy</span></button>
+        <button class="run-btn" id="btnStop" title="Dừng (Shift+F5)" disabled><i data-i="stop"></i></button>
+        <span class="sep"></span>
+        <button class="run-btn" id="btnTrace" title="Chạy từng dòng (F10)"><i data-i="step"></i><span>Từng dòng</span></button>
+        <button class="run-btn" id="btnPredict" title="Đoán kết quả rồi so sánh"><i data-i="target"></i><span>Đoán</span></button>
+      </div>
+      <span class="run-file" id="runFile"></span>
+    </div>
+    <div class="tb-right">
+      <button class="tb-icon" id="btnSync" title="Đồng bộ GitHub"><i data-i="cloud"></i></button>
+      <button class="account" id="btnAccount"><span class="acc-avatar" id="accAvatar"><i data-i="github"></i></span><span id="accName">Đăng nhập</span></button>
+      <button class="tb-icon" id="btnSettings" title="Cài đặt (Ctrl+,)"><i data-i="gear"></i></button>
+    </div>
+  </header>
+
+  <main id="workbench">
+    <aside id="sidebar">
+      <div class="side-head">
+        <button class="side-title" id="wsName" title="Mở thư mục khác"><i data-i="folder"></i><span>Py-num</span></button>
+        <div class="side-actions">
+          <button class="ic" id="btnNewFile" title="Tệp mới"><i data-i="filePlus"></i></button>
+          <button class="ic" id="btnNewFolder" title="Thư mục mới"><i data-i="folderPlus"></i></button>
+          <button class="ic" id="btnRefresh" title="Làm mới"><i data-i="refresh"></i></button>
+        </div>
+      </div>
+      <div id="tree" class="tree" tabindex="0"></div>
+    </aside>
+    <div class="resizer v" id="resizeSide"></div>
+
+    <section id="center">
+      <div id="tabs" class="tabs"></div>
+      <div id="editorWrap">
+        <div id="editor"></div>
+        <div id="welcome" class="welcome"></div>
+        <div id="staleBar" class="stale-bar" hidden>Code đã thay đổi so với lần chạy từng dòng. <button id="btnRetrace">Chạy lại</button></div>
+      </div>
+      <div class="resizer h" id="resizePanel"></div>
+      <div id="panel">
+        <div class="panel-tabs">
+          <button class="ptab active" data-pane="term"><i data-i="terminal"></i>Terminal</button>
+          <button class="ptab" data-pane="trace"><i data-i="step"></i>Từng dòng</button>
+          <button class="ptab" data-pane="predict"><i data-i="target"></i>Đoán kết quả</button>
+          <span class="grow"></span>
+          <button class="ic" id="btnClearTerm" title="Xóa terminal"><i data-i="trash"></i></button>
+          <button class="ic" id="btnTogglePanel" title="Ẩn/hiện bảng (Ctrl+`)"><i data-i="chevDown"></i></button>
+        </div>
+
+        <div class="pane active" id="pane-term">
+          <div id="term" class="term" tabindex="0"></div>
+          <form id="termForm" class="term-input">
+            <span class="prompt">›</span>
+            <input id="termIn" autocomplete="off" spellcheck="false" placeholder="Chương trình chưa chạy" disabled>
+          </form>
+        </div>
+
+        <div class="pane" id="pane-trace">
+          <div class="trace-ctl">
+            <div class="step-btns">
+              <button class="ic" id="stFirst" title="Bước đầu"><i data-i="first"></i></button>
+              <button class="ic" id="stPrev" title="Bước trước (Shift+F10)"><i data-i="prev"></i></button>
+              <button class="ic big" id="stNext" title="Bước tiếp (F10)"><i data-i="next"></i></button>
+              <button class="ic" id="stLast" title="Bước cuối"><i data-i="last"></i></button>
+            </div>
+            <input type="range" id="stRange" min="0" max="0" value="0">
+            <div class="st-info" id="stInfo">Bấm <b>Từng dòng</b> (F10) để bắt đầu.</div>
+            <label class="mini-label" for="traceIn">Input (mỗi dòng là một lần input())</label>
+            <textarea id="traceIn" class="mini-area" spellcheck="false" placeholder="Ví dụ:&#10;5&#10;Num"></textarea>
+          </div>
+          <div class="trace-vars" id="traceVars"><div class="empty">Biến sẽ hiện ở đây.</div></div>
+          <div class="trace-out">
+            <div class="mini-label">Output đến bước này</div>
+            <pre id="traceOut" class="out-box"></pre>
+          </div>
+        </div>
+
+        <div class="pane" id="pane-predict">
+          <div class="pred-col">
+            <label class="mini-label" for="predGuess">Bạn đoán chương trình in ra gì?</label>
+            <textarea id="predGuess" class="mini-area grow-area" spellcheck="false" placeholder="Gõ output bạn đoán, mỗi dòng một dòng…"></textarea>
+          </div>
+          <div class="pred-col narrow">
+            <label class="mini-label" for="predIn">Input (nếu có)</label>
+            <textarea id="predIn" class="mini-area grow-area" spellcheck="false"></textarea>
+            <button class="btn primary" id="btnCompare"><i data-i="target"></i>Chạy &amp; so sánh</button>
+          </div>
+          <div class="pred-col">
+            <div class="mini-label">Kết quả</div>
+            <div id="predResult" class="pred-result"><div class="empty">Đoán trước, chạy sau. Đây đúng là kỹ năng cần cho đề thi Tin.</div></div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer id="statusbar">
+    <span class="sb-item" id="sbPython">Python …</span>
+    <span class="sb-item" id="sbSync"></span>
+    <span class="grow"></span>
+    <span class="sb-item" id="sbPos"></span>
+    <span class="sb-item">Dấu cách: 4</span>
+    <span class="sb-item">UTF-8</span>
+    <button class="sb-item sb-btn" id="sbUpdate"></button>
+    <span class="sb-item" id="sbVersion"></span>
+  </footer>
+
+  <div id="menu" class="ctx" hidden></div>
+  <div id="modalRoot"></div>
+  <div id="toasts"></div>
+
+  <script src="../node_modules/monaco-editor/min/vs/loader.js"></script>
+  <script src="icons.js"></script>
+  <script src="puzzles.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
