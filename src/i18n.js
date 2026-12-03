@@ -4,6 +4,13 @@ window.I18N = (() => {
   let lang = 'en';
   const missing = new Set();
   const EN = {
+  "Giới thiệu và cập nhật": "About & updates",
+  "Mã nguồn mở": "Open source",
+  "Py-num miễn phí và mã nguồn mở (giấy phép MIT).": "Py-num is free and open source (MIT license).",
+  "Ủng hộ Py-num": "Support Py-num",
+  "Nếu Py-num giúp ích cho bạn, bạn có thể mời mình một ly cà phê. Hoàn toàn tự nguyện.": "If Py-num helps you, you can buy me a coffee. Totally optional.",
+  "Mời một ly cà phê": "Buy me a coffee",
+  "Py-num miễn phí và mã nguồn mở.": "Py-num is free and open source.",
   "Không thấy thư viện cần tìm?": "Not what you're looking for?",
   "Tất cả": "All",
   "Game và đồ họa": "Games & graphics",

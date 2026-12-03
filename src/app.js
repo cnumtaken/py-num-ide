@@ -326,7 +326,8 @@
           ${SHORTCUTS.slice(0, 7).map(([a, k]) => `<div class="kbd-row">${esc(tr(a))}<kbd>${esc(k)}</kbd></div>`).join('')}
           <button class="wl-act" data-act="keys">${icon('gear')}${tr('Xem tất cả phím tắt')}</button>
         </div>
-      </div>`;
+      </div>
+      ${INFO.donateUrl ? `<p class="wl-foot">${esc(tr('Py-num miễn phí và mã nguồn mở.'))} <button class="lnk" data-act="donate">${icon('coffee')}${esc(tr('Mời một ly cà phê'))}</button></p>` : ''}`;
   }
 
   // ================= Cây thư mục =================
@@ -992,7 +993,7 @@
   const settingsOpen = () => !$('#settingsView').hidden;
   const SET_CATS = [
     ['look', 'Giao diện'], ['editor', 'Trình soạn thảo'], ['motion', 'Chuyển động'], ['run', 'Chạy code'],
-    ['files', 'Tệp và thư mục'], ['account', 'Tài khoản'], ['updates', 'Cập nhật'], ['keys', 'Phím tắt'],
+    ['files', 'Tệp và thư mục'], ['account', 'Tài khoản'], ['updates', 'Giới thiệu và cập nhật'], ['keys', 'Phím tắt'],
   ];
   function settingDefs() {
     const rm = motionReduced();
@@ -1049,7 +1050,9 @@
       const busy = ['checking', 'downloading'].includes(upd.state);
       return `<div class="st"><div class="st-title">Py-num IDE ${esc(INFO.version)}</div><div class="st-desc">${esc(updStatusText())}</div>
         ${upd.state === 'downloading' ? `<div class="bar"><i style="width:${Math.round(upd.percent || 0)}%"></i></div>` : ''}
-        <div class="btnrow"><button class="btn" data-upd="check" ${busy ? 'disabled' : ''}>${esc(tr('Kiểm tra cập nhật'))}</button>${upd.state === 'ready' ? `<button class="btn" data-upd="install">${esc(tr('Khởi động lại và cài ngay'))}</button>` : ''}</div></div>`;
+        <div class="btnrow"><button class="btn" data-upd="check" ${busy ? 'disabled' : ''}>${esc(tr('Kiểm tra cập nhật'))}</button>${upd.state === 'ready' ? `<button class="btn" data-upd="install">${esc(tr('Khởi động lại và cài ngay'))}</button>` : ''}</div></div>
+        <div class="st"><div class="st-title">${esc(tr('Mã nguồn mở'))}</div><div class="st-desc">${esc(tr('Py-num miễn phí và mã nguồn mở (giấy phép MIT).'))}</div><div class="btnrow"><button class="btn" data-act="repo">GitHub</button></div></div>
+        ${INFO.donateUrl ? `<div class="st"><div class="st-title">${esc(tr('Ủng hộ Py-num'))}</div><div class="st-desc">${esc(tr('Nếu Py-num giúp ích cho bạn, bạn có thể mời mình một ly cà phê. Hoàn toàn tự nguyện.'))}</div><div class="btnrow"><button class="btn coffee" data-act="donate">${icon('coffee')}${esc(tr('Mời một ly cà phê'))}</button></div></div>` : ''}`;
     }
     if (cat === 'keys') return `<table class="keys">${SHORTCUTS.map(([a, k]) => `<tr><td>${esc(tr(a))}</td><td><kbd>${esc(k)}</kbd></td></tr>`).join('')}</table>`;
     return '';
@@ -1122,6 +1125,8 @@
       else if (b.dataset.act === 'ws') { await openFolder(); renderSettingsBody(); }
       else if (b.dataset.act === 'login') { await login(); renderSettingsBody(); }
       else if (b.dataset.act === 'logout') { await logout(); renderSettingsBody(); }
+      else if (b.dataset.act === 'repo') api.app.openExternal('https://github.com/cnumtaken/py-num-ide');
+      else if (b.dataset.act === 'donate' && INFO.donateUrl) api.app.openExternal(INFO.donateUrl);
     });
   }
 
@@ -1577,6 +1582,7 @@
       if (!b) return;
       if (b.dataset.recent) openFile(b.dataset.recent);
       else if (b.dataset.act === 'keys') openSettings('keys');
+      else if (b.dataset.act === 'donate' && INFO.donateUrl) api.app.openExternal(INFO.donateUrl);
       else ({ new: newUntitled, open: openDialog, folder: openFolder, quick: quickOpen })[b.dataset.act]?.();
     });
 

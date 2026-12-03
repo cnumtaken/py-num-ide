@@ -209,7 +209,7 @@ function seedWorkspace() {
 // ---------- IPC: ứng dụng ----------
 ipcMain.handle('app:info', () => {
   const py = pythonCmd();
-  return { version: app.getVersion(), packaged: app.isPackaged, platform: process.platform, bundledPython: py.bundled, hasClientId: !!GITHUB_CLIENT_ID };
+  return { version: app.getVersion(), packaged: app.isPackaged, platform: process.platform, bundledPython: py.bundled, hasClientId: !!GITHUB_CLIENT_ID, donateUrl: /^https:\/\//.test(CONFIG.donateUrl || '') ? CONFIG.donateUrl : '' };
 });
 ipcMain.handle('app:pythonVersion', () => new Promise((resolve) => {
   const py = pythonCmd();

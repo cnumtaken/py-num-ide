@@ -392,3 +392,6 @@ kbd { white-space: nowrap; font: 11.5px var(--mono); color: var(--mute); border:
 .pkg-or { margin: 18px 0 8px; }
 .pc-act .btn.inst { background: var(--raise); color: var(--ink); }
 .pc-act .btn.inst:hover { border-color: var(--accent); color: var(--accent); }
+.wl-foot { margin-top: 36px; color: var(--faint); font-size: 12.5px; display: flex; align-items: center; gap: 8px; }
+.wl-foot .lnk, .btn.coffee { display: inline-flex; align-items: center; gap: 6px; }
+.wl-foot .lnk .icon, .btn.coffee .icon { width: 15px; height: 15px; }
