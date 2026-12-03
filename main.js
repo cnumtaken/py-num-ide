@@ -564,7 +564,8 @@ let autoUpdater = null;
 function setupUpdater() {
   if (!app.isPackaged) return;
   try { ({ autoUpdater } = require('electron-updater')); } catch { return; }
-  autoUpdater.autoDownload = false;
+  // Tải ngầm, cài khi người dùng đóng app (giống VS Code). Không hỏi, không bắt khởi động lại.
+  autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
   const send = (type, data) => win && !win.isDestroyed() && win.webContents.send('update:event', type, data);
   autoUpdater.on('checking-for-update', () => send('checking'));
@@ -573,7 +574,9 @@ function setupUpdater() {
   autoUpdater.on('download-progress', (p) => send('progress', { percent: p.percent, speed: p.bytesPerSecond }));
   autoUpdater.on('update-downloaded', (i) => send('downloaded', { version: i.version }));
   autoUpdater.on('error', (e) => send('error', { message: String(e && e.message || e).slice(0, 300) }));
-  setTimeout(() => autoUpdater.checkForUpdates().catch(() => {}), 6000);
+  const check = () => autoUpdater.checkForUpdates().catch((e) => log('update check', e));
+  setTimeout(check, 6000);
+  setInterval(check, 4 * 60 * 60 * 1000);
 }
 ipcMain.handle('update:check', async () => {
   if (!autoUpdater) return { dev: true };

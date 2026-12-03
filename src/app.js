@@ -709,13 +709,14 @@
   }
 
   // ================= Cập nhật =================
+  // Bản mới được tải ngầm và tự cài khi đóng app. Không bắt người dùng khởi động lại.
   function onUpdateEvent(type, data = {}) {
-    if (type === 'checking') upd = { state: 'checking' };
-    else if (type === 'none') { if (upd.manual) toast(tr('Bạn đang dùng bản mới nhất.'), 'ok'); upd = { state: 'none' }; }
-    else if (type === 'available') { upd = { state: 'available', version: data.version }; toast(tr('Có bản mới {p0}! Mở Cài đặt hoặc bấm ở thanh dưới để cập nhật.', { p0: (data.version) }), 'info', 6000); }
-    else if (type === 'progress') upd = { state: 'downloading', version: upd.version, percent: data.percent };
-    else if (type === 'downloaded') upd = { state: 'downloaded', version: data.version };
-    else if (type === 'error') { if (upd.manual || upd.state === 'downloading') toast(tr('Lỗi cập nhật: {p0}', { p0: (data.message) }), 'err'); upd = { state: 'error', message: data.message }; }
+    const manual = upd.manual;
+    if (type === 'checking') upd = { state: 'checking', manual };
+    else if (type === 'none') upd = { state: 'none' };
+    else if (type === 'available' || type === 'progress') upd = { state: 'downloading', version: data.version || upd.version, percent: data.percent || 0, manual };
+    else if (type === 'downloaded') upd = { state: 'ready', version: data.version };
+    else if (type === 'error') upd = { state: 'error', message: data.message, manual };
     renderUpdate();
   }
   async function checkUpdate() {
@@ -724,36 +725,29 @@
     try {
       const r = await api.update.check();
       if (r && r.dev) { upd = { state: 'dev' }; renderUpdate(); }
-    } catch (e) { upd = { state: 'error', message: String(errMsg(e)) }; renderUpdate(); }
+    } catch (e) { upd = { state: 'error', message: errMsg(e), manual: true }; renderUpdate(); }
+  }
+  function updStatusText() {
+    switch (upd.state) {
+      case 'checking': return tr('Đang kiểm tra…');
+      case 'none': return tr('Đây là bản mới nhất.');
+      case 'downloading': return tr('Đang tải bản {p0} ở chế độ nền… {p1}%', { p0: upd.version || '', p1: Math.round(upd.percent || 0) });
+      case 'ready': return tr('Bản {p0} đã sẵn sàng và sẽ tự cài khi bạn đóng app.', { p0: upd.version });
+      case 'error': return tr('Không kiểm tra được: {p0}', { p0: upd.message || '' });
+      case 'dev': return tr('Cập nhật tự động chỉ chạy ở bản đã cài đặt (.exe).');
+      default: return tr('Py-num tự tải bản mới ở chế độ nền và cài khi bạn đóng app.');
+    }
   }
   function renderUpdate() {
     const sb = $('#sbUpdate');
-    sb.classList.toggle('hot', ['available', 'downloaded'].includes(upd.state));
-    sb.textContent = upd.state === 'available' ? tr('⬆ Có bản {p0}', { p0: (upd.version) }) : upd.state === 'downloading' ? tr('Đang tải bản mới {p0}%', { p0: (Math.round(upd.percent || 0)) }) : upd.state === 'downloaded' ? tr('↻ Khởi động lại để cập nhật') : '';
+    sb.classList.remove('hot');
+    sb.textContent = upd.state === 'ready' ? tr('Bản {p0} sẽ cài khi đóng app', { p0: upd.version }) : '';
+    sb.title = upd.state === 'ready' ? tr('Bấm để khởi động lại và cài ngay') : '';
     sb.hidden = !sb.textContent;
-    const g = $('#btnSettings');
-    g.querySelector('.dot')?.remove();
-    if (['available', 'downloaded'].includes(upd.state)) g.insertAdjacentHTML('beforeend', '<span class="dot"></span>');
-    const box = $('#updBox');
-    if (box) box.innerHTML = updBoxHtml();
-  }
-  function updBoxHtml() {
-    const map = {
-      idle: [tr('Kiểm tra xem có bản mới không.'), tr('Kiểm tra cập nhật'), 'check'],
-      checking: [tr('Đang kiểm tra…'), null],
-      none: [tr('Bạn đang dùng bản mới nhất.'), tr('Kiểm tra lại'), 'check'],
-      available: [tr('Có bản mới {p0}.', { p0: (upd.version) }), tr('Tải về'), 'download'],
-      downloading: [tr('Đang tải {p0}%…', { p0: (Math.round(upd.percent || 0)) }), null],
-      downloaded: [tr('Đã tải xong bản {p0}.', { p0: (upd.version) }), tr('Khởi động lại & cập nhật'), 'install'],
-      error: [tr('Không kiểm tra được: {p0}', { p0: (upd.message || '') }), tr('Thử lại'), 'check'],
-      dev: [tr('Cập nhật tự động chỉ chạy ở bản đã cài đặt (.exe).'), null],
-    };
-    const [msg, label, act] = map[upd.state] || map.idle;
-    return tr('<div class="grow"><b>Phiên bản {p0}</b><small>{p1}</small>{p2}</div>{p3}', { p0: (esc(INFO.version)), p1: (esc(msg)), p2: (upd.state === 'downloading' ? `<div class="bar"><i style="width:${Math.round(upd.percent || 0)}%"></i></div>` : ''), p3: (label ? `<button class="btn ${act !== 'check' ? 'primary' : ''}" data-upd="${act}" style="margin:0">${esc(label)}</button>` : '<span class="spinner"></span>') });
+    if (settingsOpen()) renderSettingsBody();
   }
   function updAction(act) {
     if (act === 'check') checkUpdate();
-    else if (act === 'download') { upd = { state: 'downloading', version: upd.version, percent: 0 }; renderUpdate(); api.update.download(); }
     else if (act === 'install') api.update.install();
   }
 
@@ -837,128 +831,142 @@
   ];
   /*i18n-on*/
 
-  const seg = (key, opts) => `<div class="seg">${opts.map(([v, l]) => `<button data-set="${key}" data-val="${esc(JSON.stringify(v))}" class="${S[key] === v ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
-  const sw = (key, disabled = false) => `<button class="switch ${S[key] && !disabled ? 'on' : ''}" data-tog="${key}" ${disabled ? 'disabled' : ''} role="switch" aria-checked="${!!S[key]}"></button>`;
-  const row = (title, desc, control, extra = '') => `<div class="set-row ${extra}"><div><b>${title}</b><small>${desc}</small></div>${control}</div>`;
-  const stepper = (key, unit = '') => tr('<div class="num"><button class="ic" data-step="{p0}" data-d="-1" aria-label="Giảm">−</button><span>{p1}{p2}</span><button class="ic" data-step="{p3}" data-d="1" aria-label="Tăng">+</button></div>', { p0: (key), p1: (S[key]), p2: (unit), p3: (key) });
-  const STEP = { fontSize: [1, 10, 32], termFontSize: [1, 10, 26] };
-
-  function settingsSections() {
+  // ================= Trang cài đặt =================
+  let settingsDefaults = null, settingsQuery = '', settingsCat = 'look';
+  const settingsOpen = () => !$('#settingsView').hidden;
+  const SET_CATS = [
+    ['look', 'Giao diện'], ['editor', 'Trình soạn thảo'], ['motion', 'Chuyển động'], ['run', 'Chạy code'],
+    ['files', 'Tệp và thư mục'], ['account', 'Tài khoản'], ['updates', 'Cập nhật'], ['keys', 'Phím tắt'],
+  ];
+  function settingDefs() {
     const rm = motionReduced();
     const fonts = getFonts();
     const curFont = fonts.includes(S.fontFamily) ? S.fontFamily : fonts[0];
     const ligOk = LIGATURE_FONTS.has(curFont);
-    const rmNote = rm ? tr('<span class="note">Đang tắt vì “Giảm chuyển động” đang bật.</span>') : '';
     return [
-      ['look', tr('Giao diện'), [
-        row(tr('Ngôn ngữ'), tr('Ngôn ngữ của giao diện app.'), seg('language', [['en', 'English'], ['vi', 'Tiếng Việt']])),
-        row(tr('Chủ đề'), tr('Màu nền của toàn bộ app và khung code.'), seg('theme', [['dark', tr('Tối')], ['light', tr('Sáng')]])),
-        row(tr('Cỡ giao diện'), tr('Phóng to menu, nút, thanh bên. Hữu ích khi màn hình độ phân giải cao làm chữ quá nhỏ.'), seg('uiZoom', [[90, '90%'], [100, '100%'], [110, '110%'], [125, '125%'], [150, '150%']])),
-      ]],
-      ['font', tr('Chữ trong khung code'), [
-        row(tr('Font chữ'), tr('Chỉ liệt kê các font có trên máy bạn.'), `<select class="sel" data-select="fontFamily">${fonts.map((f) => `<option ${f === curFont ? 'selected' : ''} style="font-family:'${esc(f)}'">${esc(f)}</option>`).join('')}</select>`),
-        row(tr('Cỡ chữ'), tr('Chỉ đổi chữ trong khung code. Ctrl+= và Ctrl+- cũng được.'), stepper('fontSize')),
-        row(tr('Khoảng cách dòng'), tr('Dòng thoáng hơn thì dễ đọc hơn, gọn hơn thì thấy được nhiều code hơn.'), seg('lineHeight', [[1.35, tr('Gọn')], [1.55, tr('Vừa')], [1.8, tr('Thoáng')]])),
-        row(tr('Ghép ký tự (ligature)'), ligOk ? tr('Hiện != thành ≠, -> thành →. Đẹp nhưng dễ nhầm khi đang học Python nên mặc định tắt.') : tr('Font {p0} không hỗ trợ ghép ký tự. Chọn Cascadia Code, JetBrains Mono hoặc Fira Code để dùng.', { p0: (esc(curFont)) }), sw('ligatures', !ligOk)),
-        row(tr('Hiện dấu cách và tab'), tr('Hiện dấu chấm mờ cho mỗi dấu cách, mũi tên cho tab. Giúp tìm lỗi IndentationError do thụt lề lệch.'), sw('showWhitespace')),
-        row(tr('Xuống dòng tự động'), tr('Dòng dài tự gập theo bề rộng khung thay vì phải cuộn ngang.'), sw('wordWrap')),
-        row('Minimap', tr('Bản đồ thu nhỏ bên phải để nhảy nhanh trong tệp dài.'), sw('minimap')),
-      ]],
-      ['motion', tr('Chuyển động'), [
-        row(tr('Giảm chuyển động'), tr('Tắt mọi hiệu ứng trượt, cuộn mượt, nhấp nháy và hoạt ảnh. “Theo Windows” dùng tùy chọn “Animation effects” của Windows.'), seg('reduceMotion', [['system', 'Theo Windows'], ['on', tr('Bật')], ['off', tr('Tắt')]])),
-        row(tr('Con trỏ trượt mượt'), tr('Con trỏ lướt tới vị trí mới thay vì nhảy ngay. {p0}', { p0: (rmNote) }), sw('caretAnimation', rm), rm ? 'dim' : ''),
-        row(tr('Cuộn mượt'), tr('Cuộn có quán tính thay vì nhảy từng nấc. {p0}', { p0: (rmNote) }), sw('smoothScrolling', rm), rm ? 'dim' : ''),
-        row(tr('Con trỏ nhấp nháy'), tr('Kiểu nhấp nháy của con trỏ gõ chữ. {p0}', { p0: (rmNote) }), rm ? tr('<span class="note">Đứng yên</span>') : seg('cursorBlinking', [['smooth', tr('Mờ dần')], ['blink', tr('Nhấp nháy')], ['solid', tr('Đứng yên')]]), rm ? 'dim' : ''),
-      ]],
-      ['typing', tr('Gợi ý và gõ code'), [
-        row(tr('Tự hiện gợi ý khi gõ'), tr('Tắt nếu thấy khung gợi ý làm phiền. Vẫn mở được bằng Ctrl+Space.'), sw('quickSuggestions')),
-        row(tr('Enter để chọn gợi ý'), tr('Tắt nếu hay bị chọn nhầm khi chỉ muốn xuống dòng. Khi tắt, dùng Tab để chọn gợi ý.'), sw('acceptOnEnter')),
-        row(tr('Tự đóng ngoặc và dấu nháy'), tr('Gõ ( thì tự thêm ). Tắt nếu bạn quen tự gõ đủ.'), sw('autoClose')),
-      ]],
-      ['run', tr('Chạy code'), [
-        row(tr('Xóa terminal mỗi lần chạy'), tr('Tắt nếu muốn giữ kết quả các lần chạy trước để so sánh.'), sw('clearOnRun')),
-        row(tr('Cỡ chữ terminal'), tr('Cỡ chữ của kết quả chạy và ô nhập input.'), stepper('termFontSize')),
-      ]],
-      ['files', tr('Tệp và thư mục'), [
-        row(tr('Tự động lưu'), tr('Lưu sau khi ngừng gõ khoảng 1 giây. Tệp chưa đặt tên vẫn được giữ lại khi đóng app.'), sw('autoSave')),
-        row(tr('Thư mục làm việc'), esc(S.workspace), tr('<button class="btn" data-act="ws" style="margin:0">Đổi…</button>')),
-      ]],
-      ['account', tr('Tài khoản GitHub'), [
-        ghUser
-          ? row(tr('Đã đăng nhập: {p0}', { p0: (esc(ghUser.name)) }), tr('@{p0} · Đồng bộ lưu các tệp .py, .txt, .md, .json, .csv của thư mục làm việc vào một Gist bí mật.', { p0: (esc(ghUser.login)) }), tr('<button class="btn" data-act="logout" style="margin:0">Đăng xuất</button>'))
-          : row(tr('Chưa đăng nhập'), tr('Đăng nhập để đồng bộ code giữa các máy qua một Gist bí mật trên tài khoản của bạn.'), tr('<button class="btn primary" data-act="login" style="margin:0">Đăng nhập GitHub</button>')),
-      ]],
-      ['update', tr('Cập nhật'), [`<div class="upd-box" id="updBox">${updBoxHtml()}</div>`]],
-      ['keys', tr('Phím tắt'), [`<table class="keys">${SHORTCUTS.map(([a, k]) => `<tr><td>${esc(tr(a))}</td><td><kbd>${esc(k)}</kbd></td></tr>`).join('')}</table>`]],
+      { cat: 'look', id: 'language', title: tr('Ngôn ngữ'), type: 'select', options: [['en', 'English'], ['vi', 'Tiếng Việt']] },
+      { cat: 'look', id: 'theme', title: tr('Chủ đề'), type: 'select', options: [['dark', tr('Tối')], ['light', tr('Sáng')]] },
+      { cat: 'look', id: 'uiZoom', title: tr('Cỡ giao diện'), desc: tr('Phóng to menu, nút và thanh bên.'), type: 'select', options: [90, 100, 110, 125, 150].map((v) => [v, `${v}%`]) },
+      { cat: 'editor', id: 'fontFamily', title: tr('Font chữ'), desc: tr('Chỉ hiện các font có trên máy.'), type: 'select', options: fonts.map((f) => [f, f]), value: curFont },
+      { cat: 'editor', id: 'fontSize', title: tr('Cỡ chữ'), type: 'number', min: 10, max: 32 },
+      { cat: 'editor', id: 'lineHeight', title: tr('Khoảng cách dòng'), type: 'select', options: [[1.35, tr('Gọn')], [1.55, tr('Vừa')], [1.8, tr('Thoáng')]] },
+      { cat: 'editor', id: 'ligatures', title: tr('Ghép ký tự'), type: 'bool', label: tr('Hiện != thành ≠ và -> thành →.'), disabled: !ligOk, note: ligOk ? '' : tr('Font {p0} không hỗ trợ.', { p0: curFont }) },
+      { cat: 'editor', id: 'showWhitespace', title: tr('Khoảng trắng'), type: 'bool', label: tr('Hiện dấu cách và tab.') },
+      { cat: 'editor', id: 'wordWrap', title: tr('Xuống dòng'), type: 'bool', label: tr('Tự xuống dòng khi dòng dài hơn khung.') },
+      { cat: 'editor', id: 'minimap', title: 'Minimap', type: 'bool', label: tr('Hiện minimap bên phải.') },
+      { cat: 'editor', id: 'quickSuggestions', title: tr('Gợi ý'), type: 'bool', label: tr('Tự hiện gợi ý khi gõ.') },
+      { cat: 'editor', id: 'acceptOnEnter', title: tr('Chọn gợi ý bằng Enter'), type: 'bool', label: tr('Khi tắt, Enter luôn xuống dòng và dùng Tab để chọn gợi ý.') },
+      { cat: 'editor', id: 'autoClose', title: tr('Tự đóng ngoặc'), type: 'bool', label: tr('Tự thêm ngoặc và dấu nháy đóng.') },
+      { cat: 'motion', id: 'reduceMotion', title: tr('Giảm chuyển động'), desc: tr('Tắt hiệu ứng trượt, cuộn mượt và nhấp nháy.'), type: 'select', options: [['system', tr('Theo Windows')], ['on', tr('Bật')], ['off', tr('Tắt')]] },
+      { cat: 'motion', id: 'caretAnimation', title: tr('Con trỏ'), type: 'bool', label: tr('Con trỏ trượt mượt.'), disabled: rm },
+      { cat: 'motion', id: 'smoothScrolling', title: tr('Cuộn'), type: 'bool', label: tr('Cuộn mượt.'), disabled: rm },
+      { cat: 'motion', id: 'cursorBlinking', title: tr('Con trỏ nhấp nháy'), type: 'select', options: [['smooth', tr('Mờ dần')], ['blink', tr('Nhấp nháy')], ['solid', tr('Đứng yên')]], disabled: rm },
+      { cat: 'run', id: 'clearOnRun', title: 'Terminal', type: 'bool', label: tr('Xóa terminal mỗi lần chạy.') },
+      { cat: 'run', id: 'termFontSize', title: tr('Cỡ chữ terminal'), type: 'number', min: 10, max: 26 },
+      { cat: 'files', id: 'autoSave', title: tr('Tự động lưu'), type: 'bool', label: tr('Lưu sau khi ngừng gõ 1 giây.') },
+      { cat: 'files', id: 'workspace', title: tr('Thư mục làm việc'), type: 'folder' },
     ];
   }
-
-  function openSettings(focusSection) {
-    const render = () => {
-      const secs = settingsSections();
-      return {
-        nav: secs.map(([id, title]) => `<button data-nav="${id}">${esc(title)}</button>`).join(''),
-        body: secs.map(([id, title, rows]) => `<section id="set-${id}"><h4>${esc(title)}</h4>${rows.join('')}</section>`).join(''),
-      };
-    };
-    const first = render();
-    modal({
-      title: tr('Cài đặt'), cls: 'settings',
-      html: `<div class="set-wrap"><nav class="set-nav">${first.nav}</nav><div class="set-body" id="setBody">${first.body}<p class="set-foot">Py-num IDE ${esc(INFO.version)} · <a href="#" data-act="repo">github.com/cnumtaken/py-num-ide</a></p></div></div>`,
-      buttons: [{ label: tr('Khôi phục mặc định'), value: 'reset', kind: 'ghost', keep: true }, { label: tr('Xong'), value: 'ok', kind: 'primary' }],
-      onButton: async (v) => {
-        if (v !== 'reset') return;
-        const ok = await modal({ title: tr('Khôi phục cài đặt mặc định?'), text: tr('Giao diện, chữ, chuyển động, gợi ý và chạy code sẽ về như lúc mới cài. Thư mục làm việc, tài khoản và các tab đang mở được giữ nguyên.'), buttons: [{ label: tr('Hủy'), value: null, kind: 'ghost' }, { label: tr('Khôi phục'), value: 'ok', kind: 'danger' }] });
-        if (!ok) return;
-        const d = await api.settings.defaults();
-        const keep = new Set(['language', 'workspace', 'openTabs', 'activeTab', 'recent', 'gistId', 'lastSync', 'panelHeight', 'sidebarWidth']);
-        applySettings(Object.fromEntries(Object.entries(d).filter(([k]) => !keep.has(k))));
-        rerender();
-        toast(tr('Đã khôi phục cài đặt mặc định.'), 'ok');
-      },
-      onMount: (el) => {
-        const body = $('#setBody', el);
-        const markNav = () => {
-          const top = body.getBoundingClientRect().top;
-          let cur = null;
-          $$('section', body).forEach((s) => { if (s.getBoundingClientRect().top - top < 80) cur = s.id.slice(4); });
-          $$('[data-nav]', el).forEach((b) => b.classList.toggle('on', b.dataset.nav === (cur || 'look')));
-        };
-        window.rerenderSettings = () => {
-          const st = body.scrollTop;
-          const r = render();
-          const foot = body.querySelector('.set-foot').outerHTML;
-          body.innerHTML = r.body + foot;
-          $('.set-nav', el).innerHTML = r.nav;
-          $('h3', el).textContent = tr('Cài đặt');
-          const bs = $$('.actions .btn', el); bs[0].textContent = tr('Khôi phục mặc định'); bs[1].textContent = tr('Xong');
-          body.scrollTop = st;
-          markNav();
-        };
-        body.addEventListener('scroll', markNav, { passive: true });
-        el.addEventListener('change', (e) => { const t = e.target.closest('[data-select]'); if (t) { applySettings({ [t.dataset.select]: t.value }); rerender(); } });
-        el.addEventListener('click', async (e) => {
-          const t = e.target.closest('button,a');
-          if (!t || t.disabled) return;
-          const ds = t.dataset;
-          if (ds.nav) { $(`#set-${ds.nav}`, el).scrollIntoView({ block: 'start', behavior: motionReduced() ? 'auto' : 'smooth' }); return; }
-          if (ds.set) applySettings({ [ds.set]: JSON.parse(ds.val) });
-          else if (ds.tog) applySettings({ [ds.tog]: !S[ds.tog] });
-          else if (ds.step) { const [st, mn, mx] = STEP[ds.step]; applySettings({ [ds.step]: Math.max(mn, Math.min(mx, S[ds.step] + st * Number(ds.d))) }); }
-          else if (ds.upd) { updAction(ds.upd); return; }
-          else if (ds.act === 'ws') await openFolder();
-          else if (ds.act === 'login') { await login(); }
-          else if (ds.act === 'logout') { await logout(); }
-          else if (ds.act === 'repo') { e.preventDefault(); api.app.openExternal('https://github.com/cnumtaken/py-num-ide'); return; }
-          else return;
-          rerender();
-        });
-        markNav();
-        if (focusSection) $(`#set-${focusSection}`, el)?.scrollIntoView({ block: 'start' });
-      },
-    }).then(() => { window.rerenderSettings = null; });
+  const sameVal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  function settingHtml(d) {
+    const val = d.value !== undefined ? d.value : S[d.id];
+    const mod = settingsDefaults && d.id in settingsDefaults && !sameVal(S[d.id], settingsDefaults[d.id]) && d.type !== 'folder';
+    let ctl = '';
+    if (d.type === 'bool') ctl = `<label class="chk"><input type="checkbox" data-id="${d.id}" ${val ? 'checked' : ''} ${d.disabled ? 'disabled' : ''}><span>${esc(d.label)}</span></label>`;
+    else if (d.type === 'select') ctl = `<select class="dd" data-id="${d.id}" ${d.disabled ? 'disabled' : ''}>${d.options.map(([v, l]) => `<option value="${esc(JSON.stringify(v))}" ${sameVal(v, val) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+    else if (d.type === 'number') ctl = `<input type="number" class="numin" data-id="${d.id}" value="${esc(val)}" min="${d.min}" max="${d.max}" step="1">`;
+    else if (d.type === 'folder') ctl = `<div class="pathrow"><code>${esc(val)}</code><button class="lnk" data-act="ws">${esc(tr('Đổi…'))}</button></div>`;
+    return `<div class="st ${mod ? 'mod' : ''} ${d.disabled ? 'off' : ''}" data-setting="${d.id}">
+      <div class="st-title">${esc(d.title)}${mod ? `<button class="st-reset" data-reset="${d.id}" title="${esc(tr('Đặt lại về mặc định'))}">${icon('refresh')}</button>` : ''}</div>
+      ${d.desc ? `<div class="st-desc">${esc(d.desc)}</div>` : ''}
+      ${ctl}
+      ${d.note ? `<div class="st-note">${esc(d.note)}</div>` : ''}
+    </div>`;
   }
-  const rerender = () => window.rerenderSettings && window.rerenderSettings();
+  function specialSection(cat) {
+    if (cat === 'account') {
+      return ghUser
+        ? `<div class="st"><div class="st-title">GitHub</div><div class="st-desc">${esc(tr('Đã đăng nhập: {p0}', { p0: `${ghUser.name} (@${ghUser.login})` }))}</div><div class="btnrow"><button class="btn" data-act="logout">${esc(tr('Đăng xuất'))}</button></div></div>`
+        : `<div class="st"><div class="st-title">GitHub</div><div class="st-desc">${esc(tr('Đăng nhập để đồng bộ code giữa các máy qua một Gist bí mật.'))}</div><div class="btnrow"><button class="btn" data-act="login">${esc(tr('Đăng nhập GitHub'))}</button></div></div>`;
+    }
+    if (cat === 'updates') {
+      const busy = ['checking', 'downloading'].includes(upd.state);
+      return `<div class="st"><div class="st-title">Py-num IDE ${esc(INFO.version)}</div><div class="st-desc">${esc(updStatusText())}</div>
+        ${upd.state === 'downloading' ? `<div class="bar"><i style="width:${Math.round(upd.percent || 0)}%"></i></div>` : ''}
+        <div class="btnrow"><button class="btn" data-upd="check" ${busy ? 'disabled' : ''}>${esc(tr('Kiểm tra cập nhật'))}</button>${upd.state === 'ready' ? `<button class="btn" data-upd="install">${esc(tr('Khởi động lại và cài ngay'))}</button>` : ''}</div></div>`;
+    }
+    if (cat === 'keys') return `<table class="keys">${SHORTCUTS.map(([a, k]) => `<tr><td>${esc(tr(a))}</td><td><kbd>${esc(k)}</kbd></td></tr>`).join('')}</table>`;
+    return '';
+  }
+  function renderSettingsBody() {
+    const q = settingsQuery.trim().toLowerCase();
+    const defs = settingDefs();
+    const match = (d) => !q || [d.title, d.desc, d.label, d.id].filter(Boolean).join(' ').toLowerCase().includes(q);
+    const html = SET_CATS.map(([cat, name]) => {
+      let inner = defs.filter((d) => d.cat === cat && match(d)).map(settingHtml).join('');
+      if (!inner && ['account', 'updates', 'keys'].includes(cat) && (!q || tr(name).toLowerCase().includes(q) || cat === 'keys' && SHORTCUTS.some(([a]) => tr(a).toLowerCase().includes(q)))) inner = specialSection(cat);
+      return inner ? `<section data-cat="${cat}"><h2>${esc(tr(name))}</h2>${inner}</section>` : '';
+    }).join('');
+    const body = $('#setBody');
+    const st = body.scrollTop;
+    body.innerHTML = html || `<div class="empty">${esc(tr('Không có cài đặt nào khớp.'))}</div>`;
+    body.scrollTop = st;
+    $('#setNav').innerHTML = SET_CATS.map(([cat, name]) => `<button data-nav="${cat}" class="${cat === settingsCat ? 'on' : ''}" ${q && !body.querySelector(`[data-cat="${cat}"]`) ? 'disabled' : ''}>${esc(tr(name))}</button>`).join('');
+    $('#setSearch').placeholder = tr('Tìm cài đặt');
+    $('#setTitle').textContent = tr('Cài đặt');
+  }
+  async function openSettings(cat) {
+    settingsDefaults ||= await api.settings.defaults();
+    const v = $('#settingsView');
+    v.hidden = false;
+    renderSettingsBody();
+    if (cat) { settingsCat = cat; $(`#setBody [data-cat="${cat}"]`)?.scrollIntoView({ block: 'start' }); renderSettingsNav(); }
+    $('#setSearch').focus();
+  }
+  function closeSettings() { $('#settingsView').hidden = true; if (editor && active) editor.focus(); }
+  function renderSettingsNav() { $$('#setNav button').forEach((b) => b.classList.toggle('on', b.dataset.nav === settingsCat)); }
+  const rerender = () => { if (settingsOpen()) renderSettingsBody(); };
+  function bindSettingsView() {
+    const body = $('#setBody');
+    $('#setClose').onclick = closeSettings;
+    $('#setSearch').addEventListener('input', (e) => { settingsQuery = e.target.value; renderSettingsBody(); });
+    $('#setSearch').addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (e.target.value) { e.target.value = ''; settingsQuery = ''; renderSettingsBody(); } else closeSettings(); }
+    });
+    $('#settingsView').addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.id !== 'setSearch') { e.preventDefault(); closeSettings(); } });
+    $('#setNav').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-nav]'); if (!b) return;
+      settingsCat = b.dataset.nav; renderSettingsNav();
+      $(`#setBody [data-cat="${settingsCat}"]`)?.scrollIntoView({ block: 'start', behavior: motionReduced() ? 'auto' : 'smooth' });
+    });
+    body.addEventListener('scroll', () => {
+      const top = body.getBoundingClientRect().top;
+      let cur = null;
+      $$('section', body).forEach((s) => { if (s.getBoundingClientRect().top - top < 60) cur = s.dataset.cat; });
+      if (!cur) cur = body.querySelector('section')?.dataset.cat;
+      if (cur && cur !== settingsCat) { settingsCat = cur; renderSettingsNav(); }
+    }, { passive: true });
+    body.addEventListener('change', (e) => {
+      const el = e.target.closest('[data-id]'); if (!el) return;
+      const id = el.dataset.id;
+      if (el.type === 'checkbox') applySettings({ [id]: el.checked });
+      else if (el.tagName === 'SELECT') applySettings({ [id]: JSON.parse(el.value) });
+      else if (el.type === 'number') {
+        const d = settingDefs().find((x) => x.id === id);
+        const n = Math.round(Number(el.value));
+        applySettings({ [id]: Number.isFinite(n) ? Math.max(d.min, Math.min(d.max, n)) : settingsDefaults[id] });
+      }
+      renderSettingsBody();
+    });
+    body.addEventListener('click', async (e) => {
+      const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.reset) { applySettings({ [b.dataset.reset]: settingsDefaults[b.dataset.reset] }); renderSettingsBody(); }
+      else if (b.dataset.upd) updAction(b.dataset.upd);
+      else if (b.dataset.act === 'ws') { await openFolder(); renderSettingsBody(); }
+      else if (b.dataset.act === 'login') { await login(); renderSettingsBody(); }
+      else if (b.dataset.act === 'logout') { await logout(); renderSettingsBody(); }
+    });
+  }
 
 
   // ================= Menu chuột phải, hộp thoại, thông báo =================
@@ -1303,10 +1311,11 @@
     $('#btnRetrace').onclick = startTrace;
     $('#btnPredict').onclick = () => openPanel('predict');
     $('#btnCompare').onclick = compare;
-    $('#btnSettings').onclick = () => openSettings();
+    $('#btnSettings').onclick = () => (settingsOpen() ? closeSettings() : openSettings());
+    bindSettingsView();
     $('#btnAccount').onclick = accountMenu;
     $('#btnSync').onclick = syncPush;
-    $('#sbUpdate').onclick = () => updAction(upd.state === 'available' ? 'download' : upd.state === 'downloaded' ? 'install' : 'check');
+    $('#sbUpdate').onclick = () => { if (upd.state === 'ready') updAction('install'); };
     $('#btnNewFile').onclick = () => createFile();
     $('#btnNewFolder').onclick = () => createFolder();
     $('#btnRefresh').onclick = loadTree;
@@ -1445,7 +1454,7 @@
     else if (ctrl && (k === '=' || k === '+')) zoom(1);
     else if (ctrl && k === '-') zoom(-1);
     else if (ctrl && k === '0') zoom(0);
-    else if (ctrl && k === ',') openSettings();
+    else if (ctrl && k === ',') { settingsOpen() ? closeSettings() : openSettings(); }
     else handled = false;
     if (handled) { e.preventDefault(); e.stopPropagation(); }
   }
