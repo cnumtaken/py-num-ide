@@ -486,22 +486,94 @@
   }
   function clearErr() { if (editor && errDecor.length) errDecor = editor.deltaDecorations(errDecor, []); }
 
-  // ================= Thư viện Python =================
+  // ================= Thư viện Python (trang Packages) =================
   // Tên module khi import khác tên gói trên PyPI
   const MODULE_TO_PKG = {
     PIL: 'Pillow', cv2: 'opencv-python', sklearn: 'scikit-learn', skimage: 'scikit-image', yaml: 'PyYAML',
     bs4: 'beautifulsoup4', serial: 'pyserial', dotenv: 'python-dotenv', Crypto: 'pycryptodome', OpenGL: 'PyOpenGL',
     win32api: 'pywin32', win32con: 'pywin32', attr: 'attrs', dateutil: 'python-dateutil', docx: 'python-docx',
-    pptx: 'python-pptx', fitz: 'PyMuPDF', jwt: 'PyJWT', google: 'google-api-python-client', ursina: 'ursina',
+    pptx: 'python-pptx', fitz: 'PyMuPDF', jwt: 'PyJWT', perlin_noise: 'perlin-noise',
   };
-  let pkgBusy = false, pkgToTerm = false;
+  // Danh sách gợi ý: tất cả đều được CI cài thử trên Python đi kèm trước khi phát hành
+  /*i18n-off*/
+  const PKG_CATS = [['all', 'Tất cả'], ['installed', 'Đã cài'], ['games', 'Game và đồ họa'], ['images', 'Ảnh'], ['data', 'Toán và dữ liệu'], ['web', 'Web'], ['fun', 'Vui']];
+  const CATALOG = [
+    { name: 'pygame', cat: 'games', icon: 'gamepad', color: '#5fd38d', desc: 'Làm game 2D: cửa sổ, hình, âm thanh, bàn phím và chuột.' },
+    { name: 'ursina', cat: 'games', icon: 'cube', color: '#5b9cff', desc: 'Engine game 3D dễ dùng, có sẵn ví dụ thế giới khối.', size: '~120 MB' },
+    { name: 'pyglet', cat: 'games', icon: 'monitor', color: '#a78bfa', desc: 'Cửa sổ, đồ họa OpenGL và âm thanh.' },
+    { name: 'arcade', cat: 'games', icon: 'gamepad', color: '#f472b6', desc: 'Thư viện game 2D hiện đại, có vật lý.' },
+    { name: 'opensimplex', cat: 'games', icon: 'mountain', color: '#34d399', desc: 'Nhiễu mượt để sinh địa hình và thế giới.' },
+    { name: 'perlin-noise', cat: 'games', icon: 'wave', color: '#2dd4bf', desc: 'Nhiễu Perlin viết bằng Python thuần.' },
+    { name: 'Pillow', cat: 'images', icon: 'image', color: '#f5c542', desc: 'Mở, sửa và lưu ảnh.' },
+    { name: 'opencv-python', cat: 'images', icon: 'eye', color: '#fb7185', desc: 'Xử lý ảnh, video và camera.', size: '~40 MB' },
+    { name: 'qrcode', cat: 'images', icon: 'qr', color: '#e5e7eb', desc: 'Tạo mã QR.' },
+    { name: 'numpy', cat: 'data', icon: 'grid', color: '#60a5fa', desc: 'Mảng số và tính toán nhanh.' },
+    { name: 'pandas', cat: 'data', icon: 'table', color: '#818cf8', desc: 'Bảng dữ liệu, đọc và ghi CSV.' },
+    { name: 'matplotlib', cat: 'data', icon: 'chart', color: '#fb923c', desc: 'Vẽ biểu đồ. Lưu ra ảnh bằng plt.savefig().' },
+    { name: 'sympy', cat: 'data', icon: 'sigma', color: '#4ade80', desc: 'Toán ký hiệu: giải phương trình, rút gọn, đạo hàm.' },
+    { name: 'requests', cat: 'web', icon: 'globe', color: '#38bdf8', desc: 'Tải trang web và gọi API.' },
+    { name: 'beautifulsoup4', cat: 'web', icon: 'code', color: '#fbbf24', desc: 'Lấy dữ liệu từ trang HTML.' },
+    { name: 'pyfiglet', cat: 'fun', icon: 'type', color: '#c084fc', desc: 'Chữ lớn vẽ bằng ký tự ASCII.' },
+  ];
+  /*i18n-on*/
+  const normPkg = (n) => String(n).toLowerCase().replace(/[-_.]+/g, '-');
+  let installed = [], pkgCat = 'all', pkgQuery = '';
+  const busyPkgs = new Set();
+  let pkgToTerm = false;
+  const pkgOpen = () => !$('#pkgView').hidden;
+  const isInstalled = (name) => installed.find((p) => normPkg(p.name) === normPkg(name));
+
   async function loadPkgs() {
-    let list = [];
-    try { list = await api.pkg.list(); } catch (e) { $('#pkgList').innerHTML = `<div class="empty">${esc(errMsg(e))}</div>`; return; }
-    $('#pkgList').innerHTML = list.length
-      ? list.map((p) => `<div class="pkg-row" title="${esc(p.summary)}"><span class="nm">${esc(p.name)}</span><span class="ver">${esc(p.version)}</span><button class="ic" data-rm="${esc(p.name)}" title="${esc(tr('Gỡ'))}">${icon('trash')}</button></div>`).join('')
-      : `<div class="empty">${esc(tr('Chưa cài thư viện nào.'))}</div>`;
+    try { installed = await api.pkg.list(); } catch (e) { installed = []; toast(errMsg(e), 'err'); }
+    if (pkgOpen()) renderPkgs();
   }
+  function pkgCard(name, info) {
+    const inst = isInstalled(name);
+    const busy = busyPkgs.has(normPkg(name));
+    const btn = busy
+      ? `<button class="btn" disabled><span class="spinner"></span>${esc(tr('Đang cài…'))}</button>`
+      : inst
+        ? `<button class="btn ghost" data-rm="${esc(inst.name)}">${esc(tr('Gỡ'))}</button>`
+        : `<button class="btn inst" data-install="${esc(name)}">${esc(tr('Cài'))}</button>`;
+    return `<div class="pcard ${inst ? 'is-in' : ''}">
+      <div class="pc-ic" style="--c:${info.color || '#8a91a0'}">${icon(info.icon || 'package')}</div>
+      <div class="pc-main">
+        <div class="pc-name">${esc(name)}${inst ? `<span class="pc-ver">${esc(inst.version)}</span>` : ''}</div>
+        <div class="pc-desc">${esc(info.desc ? tr(info.desc) : info.summary || '')}</div>
+        ${info.size && !inst ? `<div class="pc-size">${esc(info.size)}</div>` : ''}
+      </div>
+      <div class="pc-act">${btn}</div>
+    </div>`;
+  }
+  function renderPkgs() {
+    const q = pkgQuery.trim().toLowerCase();
+    const match = (n, d) => !q || n.toLowerCase().includes(q) || (d && d.toLowerCase().includes(q));
+    let cards = [];
+    if (pkgCat === 'installed') {
+      cards = installed.filter((p) => match(p.name, p.summary)).map((p) => {
+        const c = CATALOG.find((x) => normPkg(x.name) === normPkg(p.name));
+        return pkgCard(p.name, c || { summary: p.summary });
+      });
+    } else {
+      cards = CATALOG.filter((c) => (pkgCat === 'all' || c.cat === pkgCat) && match(c.name, tr(c.desc))).map((c) => pkgCard(c.name, c));
+    }
+    // Gõ tên không có trong danh sách: cho cài thẳng từ PyPI
+    const raw = pkgQuery.trim();
+    const valid = /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(raw);
+    const known = CATALOG.some((c) => normPkg(c.name) === normPkg(raw)) || isInstalled(raw);
+    const pypi = raw && valid && !known
+      ? `<div class="pkg-any">${pkgCard(raw, { icon: 'package', summary: tr('Cài “{p0}” từ PyPI (pypi.org).', { p0: raw }) })}</div>` : '';
+    // Có kết quả trong danh sách thì thẻ "cài từ PyPI" nằm cuối; không có thì lên đầu
+    const grid = cards.length ? `<div class="pgrid">${cards.join('')}</div>` : '';
+    const empty = !cards.length && !pypi ? `<div class="empty">${esc(pkgCat === 'installed' && !q ? tr('Chưa cài thư viện nào.') : tr('Không có thư viện nào khớp.'))}</div>` : '';
+    $('#pkgBody').innerHTML = cards.length ? grid + (pypi ? `<div class="mini-label pkg-or">${esc(tr('Không thấy thư viện cần tìm?'))}</div>${pypi}` : '') : pypi + empty;
+    $('#pkgNav').innerHTML = PKG_CATS.map(([id, label]) => `<button data-pcat="${id}" class="${id === pkgCat ? 'on' : ''}">${esc(tr(label))}${id === 'installed' && installed.length ? ` <span class="cnt">${installed.length}</span>` : ''}</button>`).join('');
+    $('#pkgTitle').textContent = tr('Thư viện');
+    $('#pkgSearch').placeholder = tr('Tìm, hoặc gõ tên bất kỳ thư viện nào trên PyPI');
+  }
+  function openPkgs() { closeSettings(); $('#pkgView').hidden = false; renderPkgs(); loadPkgs(); $('#pkgSearch').focus(); }
+  function closePkgs() { $('#pkgView').hidden = true; if (editor && active) editor.focus(); }
+
   api.pkg.onLog((d) => {
     const box = $('#pkgLog');
     box.textContent += d;
@@ -510,16 +582,16 @@
   });
   async function installPkg(spec, toTerm = false) {
     spec = String(spec || '').trim();
-    if (!spec || pkgBusy) return false;
-    pkgBusy = true; pkgToTerm = toTerm;
-    $('#pkgBtn').disabled = true;
+    const key = normPkg(spec);
+    if (!spec || busyPkgs.size) { if (busyPkgs.size) toast(tr('Đang cài một thư viện khác, hãy đợi xong.')); return false; }
+    busyPkgs.add(key); pkgToTerm = toTerm;
     $('#pkgLog').textContent = '';
+    if (pkgOpen()) renderPkgs();
     const r = await api.pkg.install(spec).catch((e) => ({ ok: false, error: errMsg(e) }));
-    pkgBusy = false; pkgToTerm = false;
-    $('#pkgBtn').disabled = false;
+    busyPkgs.delete(key); pkgToTerm = false;
     if (r.ok) toast(tr('Đã cài {p0}.', { p0: spec }), 'ok');
-    else toast(tr('Không cài được {p0}: {p1}', { p0: spec, p1: r.error || '' }), 'err', 7000);
-    loadPkgs();
+    else { toast(tr('Không cài được {p0}: {p1}', { p0: spec, p1: r.error || '' }), 'err', 8000); $('#pkgLogBox').open = true; }
+    await loadPkgs();
     return r.ok;
   }
   async function uninstallPkg(name) {
@@ -533,7 +605,7 @@
     const m = /ModuleNotFoundError: No module named '([\w.]+)'/.exec(stderr);
     if (!m) return;
     const mod = m[1].split('.')[0];
-    const pkg = MODULE_TO_PKG[mod] || mod;
+    const pkg = MODULE_TO_PKG[mod] || CATALOG.find((c) => normPkg(c.name) === normPkg(mod))?.name || mod;
     const btn = document.createElement('button');
     btn.className = 'term-act';
     btn.textContent = tr('Cài {p0} rồi chạy lại', { p0: pkg });
@@ -549,11 +621,25 @@
     term().scrollTop = term().scrollHeight;
   }
   function bindPkgs() {
-    $('#pkgForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      if (await installPkg($('#pkgIn').value)) $('#pkgIn').value = '';
+    $('#btnPkgs').onclick = () => (pkgOpen() ? closePkgs() : openPkgs());
+    $('#pkgClose').onclick = closePkgs;
+    $('#pkgSearch').addEventListener('input', (e) => { pkgQuery = e.target.value; renderPkgs(); });
+    $('#pkgSearch').addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (e.target.value) { e.target.value = ''; pkgQuery = ''; renderPkgs(); } else closePkgs(); }
+      if (e.key === 'Enter') {
+        // Enter: cài thẳng tên vừa gõ, hoặc thư viện duy nhất còn lại trong danh sách
+        const any = $('.pkg-any [data-install]');
+        const all = $$('#pkgBody .pgrid [data-install]');
+        const target = any || (all.length === 1 ? all[0] : null);
+        if (target) { e.preventDefault(); target.click(); }
+      }
     });
-    $('#pkgList').addEventListener('click', (e) => { const b = e.target.closest('[data-rm]'); if (b) uninstallPkg(b.dataset.rm); });
+    $('#pkgView').addEventListener('keydown', (e) => { if (e.key === 'Escape' && e.target.id !== 'pkgSearch') { e.preventDefault(); closePkgs(); } });
+    $('#pkgNav').addEventListener('click', (e) => { const b = e.target.closest('[data-pcat]'); if (b) { pkgCat = b.dataset.pcat; renderPkgs(); } });
+    $('#pkgBody').addEventListener('click', (e) => {
+      const i = e.target.closest('[data-install]'); if (i) { installPkg(i.dataset.install); return; }
+      const r = e.target.closest('[data-rm]'); if (r) uninstallPkg(r.dataset.rm);
+    });
   }
 
   // ================= Chạy từng dòng =================
@@ -676,7 +762,6 @@
     if (pane) showPane(pane);
   }
   function showPane(name) {
-    if (name === 'pkgs') loadPkgs();
     $$('.ptab').forEach((b) => b.classList.toggle('active', b.dataset.pane === name));
     $$('.pane').forEach((p) => p.classList.toggle('active', p.id === `pane-${name}`));
   }
@@ -898,7 +983,7 @@
     ['Chú thích / bỏ chú thích dòng', 'Ctrl+/'], ['Nhân đôi dòng', 'Shift+Alt+↓'], ['Di chuyển dòng', 'Alt+↑ / Alt+↓'],
     ['Thêm con trỏ', 'Alt+Click'], ['Ẩn/hiện terminal', 'Ctrl+`'], ['Ẩn/hiện thư mục', 'Ctrl+B'],
     ['Phóng to / thu nhỏ chữ code', 'Ctrl+= / Ctrl+-'], ['Cỡ chữ mặc định', 'Ctrl+0'], ['Đổi tên tệp (trong cây thư mục)', 'F2'],
-    ['Xóa tệp (trong cây thư mục)', 'Delete'], ['Cài đặt', 'Ctrl+,'],
+    ['Xóa tệp (trong cây thư mục)', 'Delete'], ['Thư viện Python', 'Ctrl+Shift+X'], ['Cài đặt', 'Ctrl+,'],
   ];
   /*i18n-on*/
 
@@ -987,6 +1072,7 @@
     $('#setTitle').textContent = tr('Cài đặt');
   }
   async function openSettings(cat) {
+    if (pkgOpen()) closePkgs();
     settingsDefaults ||= await api.settings.defaults();
     const v = $('#settingsView');
     v.hidden = false;
@@ -1391,7 +1477,7 @@
     $('#btnNewFolder').onclick = () => createFolder();
     $('#btnRefresh').onclick = loadTree;
     $('#wsName').onclick = openFolder;
-    $('#btnClearTerm').onclick = () => { if ($('#pane-term').classList.contains('active')) termClear(); else if ($('#pane-pkgs').classList.contains('active')) $('#pkgLog').textContent = ''; else if ($('#pane-predict').classList.contains('active')) { $('#predGuess').value = ''; $('#predResult').innerHTML = ''; } else resetTrace(); };
+    $('#btnClearTerm').onclick = () => { if ($('#pane-term').classList.contains('active')) termClear(); else if ($('#pane-predict').classList.contains('active')) { $('#predGuess').value = ''; $('#predResult').innerHTML = ''; } else resetTrace(); };
     $('#btnTogglePanel').onclick = togglePanel;
     $$('.ptab').forEach((b) => { b.onclick = () => { openPanel(b.dataset.pane); }; });
 
@@ -1407,7 +1493,8 @@
         { label: tr('Lưu thành…'), icon: 'save', kbd: 'Ctrl+Shift+S', action: () => active && saveTab(active, true) },
         'sep',
         { label: tr('Đóng tab'), icon: 'close', kbd: 'Ctrl+W', action: () => active && closeTab(active) },
-        { label: tr('Cài đặt'), icon: 'gear', kbd: 'Ctrl+,', action: openSettings },
+        { label: tr('Thư viện Python'), icon: 'package', kbd: 'Ctrl+Shift+X', action: openPkgs },
+        { label: tr('Cài đặt'), icon: 'gear', kbd: 'Ctrl+,', action: () => openSettings() },
       ], 240);
     };
 
@@ -1497,6 +1584,7 @@
     window.addEventListener('blur', hideMenu);
     window.addEventListener('keydown', onKey, true);
     bindTabDrag(); bindTreeDrag(); bindEditorDrop(); bindPkgs();
+    $('#sbPython').addEventListener('click', openPkgs);
     $('#tabs').addEventListener('contextmenu', tabMenu);
     $('#tree').addEventListener('keydown', treeKey);
   }
@@ -1525,6 +1613,7 @@
     else if (ctrl && (k === '=' || k === '+')) zoom(1);
     else if (ctrl && k === '-') zoom(-1);
     else if (ctrl && k === '0') zoom(0);
+    else if (ctrl && e.shiftKey && (k === 'X' || k === 'x')) { pkgOpen() ? closePkgs() : openPkgs(); }
     else if (ctrl && k === ',') { settingsOpen() ? closeSettings() : openSettings(); }
     else handled = false;
     if (handled) { e.preventDefault(); e.stopPropagation(); }

@@ -27,6 +27,7 @@
       <span class="run-file" id="runFile"></span>
     </div>
     <div class="tb-right">
+      <button class="tb-icon" id="btnPkgs" data-i18n-title="Thư viện (Ctrl+Shift+X)"><i data-i="package"></i></button>
       <button class="tb-icon" id="btnSync" data-i18n-title="Đồng bộ GitHub"><i data-i="cloud"></i></button>
       <button class="account" id="btnAccount"><span class="acc-avatar" id="accAvatar"><i data-i="github"></i></span><span id="accName">Đăng nhập</span></button>
       <button class="tb-icon" id="btnSettings" data-i18n-title="Cài đặt (Ctrl+,)"><i data-i="gear"></i></button>
@@ -60,7 +61,6 @@
           <button class="ptab active" data-pane="term"><i data-i="terminal"></i>Terminal</button>
           <button class="ptab" data-pane="trace"><i data-i="step"></i><span data-i18n="Từng dòng">Từng dòng</span></button>
           <button class="ptab" data-pane="predict"><i data-i="target"></i><span data-i18n="Đoán kết quả">Đoán kết quả</span></button>
-          <button class="ptab" data-pane="pkgs"><i data-i="package"></i><span data-i18n="Thư viện">Thư viện</span></button>
           <span class="grow"></span>
           <button class="ic" id="btnClearTerm" data-i18n-title="Xóa terminal"><i data-i="trash"></i></button>
           <button class="ic" id="btnTogglePanel" data-i18n-title="Ẩn/hiện bảng (Ctrl+`)"><i data-i="chevDown"></i></button>
@@ -109,19 +109,20 @@
             <div id="predResult" class="pred-result"><div class="empty" data-i18n="Đoán output trước, rồi bấm “Chạy &amp; so sánh”. Nếu chương trình có input(), output sẽ gồm cả lời nhắc và giá trị đã nhập, giống như khi chạy trong terminal."></div></div>
           </div>
         </div>
-        <div class="pane" id="pane-pkgs">
-          <div class="pkg-side">
-            <form id="pkgForm" class="pkg-form">
-              <input id="pkgIn" type="text" spellcheck="false" autocomplete="off" data-i18n-ph="Tên thư viện, ví dụ pygame">
-              <button class="btn primary" id="pkgBtn" type="submit" data-i18n="Cài"></button>
-            </form>
-            <div class="mini-label" data-i18n="Đã cài"></div>
-            <div id="pkgList" class="pkg-list"></div>
-            <div class="pkg-note" data-i18n="Thư viện chỉ cài cho Py-num và vẫn giữ nguyên khi cập nhật app."></div>
-          </div>
-          <pre id="pkgLog" class="out-box pkg-log"></pre>
-        </div>
       </div>
+    </section>
+
+    <section id="pkgView" class="settings-view" hidden>
+      <header class="sv-head">
+        <span class="sv-title" id="pkgTitle"></span>
+        <div class="sv-search"><i data-i="search"></i><input id="pkgSearch" type="text" spellcheck="false" autocomplete="off"></div>
+        <button class="ic" id="pkgClose" data-i18n-title="Đóng"><i data-i="close"></i></button>
+      </header>
+      <div class="sv-main">
+        <nav class="sv-nav" id="pkgNav"></nav>
+        <div class="sv-body pkg-body" id="pkgBody"></div>
+      </div>
+      <details class="pkg-logbox" id="pkgLogBox"><summary data-i18n="Nhật ký cài đặt"></summary><pre id="pkgLog" class="out-box"></pre></details>
     </section>
 
     <section id="settingsView" class="settings-view" hidden>
