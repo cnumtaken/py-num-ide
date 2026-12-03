@@ -462,6 +462,10 @@
     }
     $('#stRange').max = d.steps.length - 1;
     showStep(0);
+    if (d.error && d.error.type === 'EOFError') {
+      toast('Chương trình cần input(). Điền dữ liệu vào ô Input (mỗi dòng một lần nhập) rồi bấm F10 lại.', 'info', 6000);
+      $('#traceIn').focus();
+    }
   }
   function resetTrace() {
     trace = null;
