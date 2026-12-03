@@ -1,0 +1,48 @@
+name: Check suggested packages (Windows)
+
+# Cài thử mọi thư viện trong danh sách gợi ý của trang Packages vào Python đi kèm,
+# để chắc chắn người dùng bấm "Install" là chạy được.
+on:
+  push:
+    branches: [main]
+    paths: ['package.json', 'src/app.js', '.github/workflows/check-packages.yml']
+  workflow_dispatch:
+
+jobs:
+  check:
+    runs-on: windows-latest
+    env:
+      PYTHON_EMBED_VERSION: '3.12.8'
+    steps:
+      - name: Tải Python đi kèm và pip
+        shell: pwsh
+        run: |
+          $v = $env:PYTHON_EMBED_VERSION
+          Invoke-WebRequest "https://www.python.org/ftp/python/$v/python-$v-embed-amd64.zip" -OutFile py.zip
+          Expand-Archive py.zip -DestinationPath embed -Force
+          python -m pip download pip==24.3.1 --no-deps --only-binary=:all: -d pipwhl
+
+      - name: Cài và import thử từng thư viện
+        shell: pwsh
+        run: |
+          $whl = (Get-ChildItem pipwhl/*.whl).FullName
+          $code = "import sys; sys.path.insert(0, r'$whl'); from pip._internal.cli.main import main; sys.exit(main())"
+          $target = Join-Path $env:RUNNER_TEMP 'catalog'
+          embed/python.exe -c $code install --target $target --disable-pip-version-check pygame ursina pyglet arcade opensimplex perlin-noise Pillow opencv-python qrcode numpy pandas matplotlib sympy requests beautifulsoup4 pyfiglet
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Set-Content check.py @"
+          import sys, importlib, importlib.util
+          sys.path.insert(0, sys.argv[1])
+          spec_only = ['ursina', 'pyglet', 'arcade', 'cv2']
+          full = ['pygame', 'opensimplex', 'perlin_noise', 'PIL.Image', 'qrcode', 'numpy', 'pandas', 'matplotlib.pyplot', 'sympy', 'requests', 'bs4', 'pyfiglet']
+          bad = [m for m in spec_only if importlib.util.find_spec(m) is None]
+          for m in full:
+              try:
+                  importlib.import_module(m)
+              except Exception as e:
+                  bad.append(m + ': ' + repr(e))
+          print('catalog check failed:', bad) if bad else print('catalog OK')
+          sys.exit(1 if bad else 0)
+          "@
+          embed/python.exe check.py $target
+          if ($LASTEXITCODE -ne 0) { exit 1 }
