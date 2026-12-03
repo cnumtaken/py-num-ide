@@ -10,6 +10,7 @@ Trình code Python gọn nhẹ cho Windows, làm riêng cho việc học và luy
 - **Cài đặt** theo nhóm: chủ đề, cỡ giao diện, font, khoảng cách dòng, giảm chuyển động, cách gợi ý code, terminal.
 - **Đăng nhập GitHub** và đồng bộ code qua một Gist bí mật.
 - **Tự kiểm tra cập nhật** từ GitHub Releases.
+- Giao diện tiếng Anh (mặc định) hoặc tiếng Việt: Cài đặt → Giao diện → Ngôn ngữ.
 - Kèm sẵn Python 3.12, không cần cài thêm.
 
 ## Tải về

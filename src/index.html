@@ -13,34 +13,34 @@
       <img class="logo" src="logo.svg" alt="">
       <span class="brand">Py-num</span>
       <div class="menu-wrap">
-        <button class="tb-btn" id="btnFileMenu" title="Tệp">Tệp</button>
+        <button class="tb-btn" id="btnFileMenu" data-i18n-title="Tệp" data-i18n="Tệp">Tệp</button>
       </div>
     </div>
     <div class="tb-center">
       <div class="run-group">
-        <button class="run-btn primary" id="btnRun" title="Chạy (F5)"><i data-i="play"></i><span>Chạy</span></button>
-        <button class="run-btn" id="btnStop" title="Dừng (Shift+F5)" disabled><i data-i="stop"></i></button>
+        <button class="run-btn primary" id="btnRun" data-i18n-title="Chạy (F5)"><i data-i="play"></i><span data-i18n="Chạy">Chạy</span></button>
+        <button class="run-btn" id="btnStop" data-i18n-title="Dừng (Shift+F5)" disabled><i data-i="stop"></i></button>
         <span class="sep"></span>
-        <button class="run-btn" id="btnTrace" title="Chạy từng dòng (F10)"><i data-i="step"></i><span>Từng dòng</span></button>
-        <button class="run-btn" id="btnPredict" title="Đoán kết quả rồi so sánh"><i data-i="target"></i><span>Đoán</span></button>
+        <button class="run-btn" id="btnTrace" data-i18n-title="Chạy từng dòng (F10)"><i data-i="step"></i><span data-i18n="Từng dòng">Từng dòng</span></button>
+        <button class="run-btn" id="btnPredict" data-i18n-title="Đoán kết quả rồi so sánh"><i data-i="target"></i><span data-i18n="Đoán">Đoán</span></button>
       </div>
       <span class="run-file" id="runFile"></span>
     </div>
     <div class="tb-right">
-      <button class="tb-icon" id="btnSync" title="Đồng bộ GitHub"><i data-i="cloud"></i></button>
+      <button class="tb-icon" id="btnSync" data-i18n-title="Đồng bộ GitHub"><i data-i="cloud"></i></button>
       <button class="account" id="btnAccount"><span class="acc-avatar" id="accAvatar"><i data-i="github"></i></span><span id="accName">Đăng nhập</span></button>
-      <button class="tb-icon" id="btnSettings" title="Cài đặt (Ctrl+,)"><i data-i="gear"></i></button>
+      <button class="tb-icon" id="btnSettings" data-i18n-title="Cài đặt (Ctrl+,)"><i data-i="gear"></i></button>
     </div>
   </header>
 
   <main id="workbench">
     <aside id="sidebar">
       <div class="side-head">
-        <button class="side-title" id="wsName" title="Mở thư mục khác"><i data-i="folder"></i><span>Py-num</span></button>
+        <button class="side-title" id="wsName" data-i18n-title="Mở thư mục khác"><i data-i="folder"></i><span>Py-num</span></button>
         <div class="side-actions">
-          <button class="ic" id="btnNewFile" title="Tệp mới"><i data-i="filePlus"></i></button>
-          <button class="ic" id="btnNewFolder" title="Thư mục mới"><i data-i="folderPlus"></i></button>
-          <button class="ic" id="btnRefresh" title="Làm mới"><i data-i="refresh"></i></button>
+          <button class="ic" id="btnNewFile" data-i18n-title="Tệp mới"><i data-i="filePlus"></i></button>
+          <button class="ic" id="btnNewFolder" data-i18n-title="Thư mục mới"><i data-i="folderPlus"></i></button>
+          <button class="ic" id="btnRefresh" data-i18n-title="Làm mới"><i data-i="refresh"></i></button>
         </div>
       </div>
       <div id="tree" class="tree" tabindex="0"></div>
@@ -52,17 +52,17 @@
       <div id="editorWrap">
         <div id="editor"></div>
         <div id="welcome" class="welcome"></div>
-        <div id="staleBar" class="stale-bar" hidden>Code đã thay đổi so với lần chạy từng dòng. <button id="btnRetrace">Chạy lại</button></div>
+        <div id="staleBar" class="stale-bar" hidden><span data-i18n="Code đã thay đổi so với lần chạy từng dòng.">Code đã thay đổi so với lần chạy từng dòng.</span> <button id="btnRetrace" data-i18n="Chạy lại">Chạy lại</button></div>
       </div>
       <div class="resizer h" id="resizePanel"></div>
       <div id="panel">
         <div class="panel-tabs">
           <button class="ptab active" data-pane="term"><i data-i="terminal"></i>Terminal</button>
-          <button class="ptab" data-pane="trace"><i data-i="step"></i>Từng dòng</button>
-          <button class="ptab" data-pane="predict"><i data-i="target"></i>Đoán kết quả</button>
+          <button class="ptab" data-pane="trace"><i data-i="step"></i><span data-i18n="Từng dòng">Từng dòng</span></button>
+          <button class="ptab" data-pane="predict"><i data-i="target"></i><span data-i18n="Đoán kết quả">Đoán kết quả</span></button>
           <span class="grow"></span>
-          <button class="ic" id="btnClearTerm" title="Xóa terminal"><i data-i="trash"></i></button>
-          <button class="ic" id="btnTogglePanel" title="Ẩn/hiện bảng (Ctrl+`)"><i data-i="chevDown"></i></button>
+          <button class="ic" id="btnClearTerm" data-i18n-title="Xóa terminal"><i data-i="trash"></i></button>
+          <button class="ic" id="btnTogglePanel" data-i18n-title="Ẩn/hiện bảng (Ctrl+`)"><i data-i="chevDown"></i></button>
         </div>
 
         <div class="pane active" id="pane-term">
@@ -76,36 +76,36 @@
         <div class="pane" id="pane-trace">
           <div class="trace-ctl">
             <div class="step-btns">
-              <button class="ic" id="stFirst" title="Bước đầu"><i data-i="first"></i></button>
-              <button class="ic" id="stPrev" title="Bước trước (Shift+F10)"><i data-i="prev"></i></button>
-              <button class="ic big" id="stNext" title="Bước tiếp (F10)"><i data-i="next"></i></button>
-              <button class="ic" id="stLast" title="Bước cuối"><i data-i="last"></i></button>
+              <button class="ic" id="stFirst" data-i18n-title="Bước đầu"><i data-i="first"></i></button>
+              <button class="ic" id="stPrev" data-i18n-title="Bước trước (Shift+F10)"><i data-i="prev"></i></button>
+              <button class="ic big" id="stNext" data-i18n-title="Bước tiếp (F10)"><i data-i="next"></i></button>
+              <button class="ic" id="stLast" data-i18n-title="Bước cuối"><i data-i="last"></i></button>
             </div>
             <input type="range" id="stRange" min="0" max="0" value="0">
-            <div class="st-info" id="stInfo">Bấm <b>Từng dòng</b> (F10) để bắt đầu.</div>
-            <label class="mini-label" for="traceIn">Input (mỗi dòng là một lần input())</label>
-            <textarea id="traceIn" class="mini-area" spellcheck="false" placeholder="Ví dụ:&#10;5&#10;Num"></textarea>
+            <div class="st-info" id="stInfo" data-i18n-html="Bấm <b>Từng dòng</b> (F10) để bắt đầu."></div>
+            <label class="mini-label" for="traceIn" data-i18n="Input (mỗi dòng là một lần input())"></label>
+            <textarea id="traceIn" class="mini-area" spellcheck="false" data-i18n-ph="Ví dụ:&#10;5&#10;Num"></textarea>
           </div>
-          <div class="trace-vars" id="traceVars"><div class="empty">Biến sẽ hiện ở đây.</div></div>
+          <div class="trace-vars" id="traceVars" data-i18n-html='&lt;div class="empty"&gt;Biến sẽ hiện ở đây.&lt;/div&gt;'></div>
           <div class="trace-out">
-            <div class="mini-label">Output đến bước này</div>
+            <div class="mini-label" data-i18n="Output đến bước này"></div>
             <pre id="traceOut" class="out-box"></pre>
           </div>
         </div>
 
         <div class="pane" id="pane-predict">
           <div class="pred-col">
-            <label class="mini-label" for="predGuess">Bạn đoán chương trình in ra gì?</label>
-            <textarea id="predGuess" class="mini-area grow-area" spellcheck="false" placeholder="Gõ output bạn đoán, mỗi dòng một dòng…"></textarea>
+            <label class="mini-label" for="predGuess" data-i18n="Bạn đoán chương trình in ra gì?"></label>
+            <textarea id="predGuess" class="mini-area grow-area" spellcheck="false" data-i18n-ph="Gõ output bạn đoán, mỗi dòng một dòng…"></textarea>
           </div>
           <div class="pred-col narrow">
-            <label class="mini-label" for="predIn">Input (nếu có)</label>
+            <label class="mini-label" for="predIn" data-i18n="Input (nếu có)"></label>
             <textarea id="predIn" class="mini-area grow-area" spellcheck="false"></textarea>
-            <button class="btn primary" id="btnCompare"><i data-i="target"></i>Chạy &amp; so sánh</button>
+            <button class="btn primary" id="btnCompare"><i data-i="target"></i><span data-i18n="Chạy &amp; so sánh"></span></button>
           </div>
           <div class="pred-col">
-            <div class="mini-label">Kết quả</div>
-            <div id="predResult" class="pred-result"><div class="empty">Đoán output trước, rồi bấm “Chạy &amp; so sánh”. Nếu chương trình có input(), output sẽ gồm cả lời nhắc và giá trị đã nhập, giống như khi chạy trong terminal.</div></div>
+            <div class="mini-label" data-i18n="Kết quả"></div>
+            <div id="predResult" class="pred-result"><div class="empty" data-i18n="Đoán output trước, rồi bấm “Chạy &amp; so sánh”. Nếu chương trình có input(), output sẽ gồm cả lời nhắc và giá trị đã nhập, giống như khi chạy trong terminal."></div></div>
           </div>
         </div>
       </div>
@@ -117,7 +117,7 @@
     <span class="sb-item" id="sbSync"></span>
     <span class="grow"></span>
     <span class="sb-item" id="sbPos"></span>
-    <span class="sb-item">Dấu cách: 4</span>
+    <span class="sb-item" data-i18n="Dấu cách: 4"></span>
     <span class="sb-item">UTF-8</span>
     <button class="sb-item sb-btn" id="sbUpdate"></button>
     <span class="sb-item" id="sbVersion"></span>
@@ -128,6 +128,7 @@
   <div id="toasts"></div>
 
   <script src="../node_modules/monaco-editor/min/vs/loader.js"></script>
+  <script src="i18n.js"></script>
   <script src="icons.js"></script>
   <script src="app.js"></script>
 </body>

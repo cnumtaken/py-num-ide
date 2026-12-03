@@ -6,7 +6,9 @@ import runpy
 import sys
 import traceback
 
-HINTS = {
+LANG = os.environ.get("PYNUM_LANG", "en")
+
+HINTS_VI = {
     "IndexError": "Chỉ số vượt quá độ dài danh sách/chuỗi. Nhớ: chỉ số bắt đầu từ 0, phần tử cuối là a[len(a)-1] hoặc a[-1].",
     "NameError": "Dùng một tên (biến/hàm) chưa được tạo. Kiểm tra lỗi chính tả hoặc thứ tự gán.",
     "TypeError": "Sai kiểu dữ liệu, ví dụ cộng chuỗi với số. input() luôn trả về chuỗi, cần int(...) nếu muốn số.",
@@ -19,6 +21,20 @@ HINTS = {
     "RecursionError": "Đệ quy quá sâu: hàm gọi lại chính nó mà không có điều kiện dừng.",
     "ModuleNotFoundError": "Không tìm thấy thư viện. Bản Python đi kèm chỉ có thư viện chuẩn.",
 }
+HINTS_EN = {
+    "IndexError": "The index is past the end of the list/string. Indexes start at 0; the last item is a[len(a)-1] or a[-1].",
+    "NameError": "A name (variable/function) is used before it exists. Check spelling and the order of assignments.",
+    "TypeError": "Wrong data type, e.g. adding a string to a number. input() always returns a string; use int(...) for numbers.",
+    "ValueError": "Invalid value, e.g. int('abc'). Check the input data.",
+    "ZeroDivisionError": "Division by zero. Check the divisor before dividing.",
+    "IndentationError": "Wrong indentation. Python uses indentation (4 spaces) to mark blocks.",
+    "SyntaxError": "Syntax error: a missing ':' after if/for/def/while, or a missing bracket or quote.",
+    "KeyError": "That key isn't in the dict. Use d.get(k) or check 'k in d' first.",
+    "AttributeError": "The object has no such attribute/method. E.g. lists have append, strings don't.",
+    "RecursionError": "Recursion too deep: a function keeps calling itself without a stopping condition.",
+    "ModuleNotFoundError": "Library not found. The bundled Python only includes the standard library.",
+}
+HINTS = HINTS_VI if LANG == "vi" else HINTS_EN
 
 
 def _is_internal(filename: str) -> bool:
@@ -32,7 +48,7 @@ def _is_internal(filename: str) -> bool:
 
 def main() -> None:
     if len(sys.argv) < 2:
-        print("Cách dùng: run.py <file.py>", file=sys.stderr)
+        print("Usage: run.py <file.py>", file=sys.stderr)
         sys.exit(2)
     target = os.path.abspath(sys.argv[1])
     sys.argv = [target] + sys.argv[2:]
@@ -53,7 +69,7 @@ def main() -> None:
     except SystemExit:
         raise
     except KeyboardInterrupt:
-        print("\nĐã dừng (KeyboardInterrupt).", file=sys.stderr)
+        print("\nĐã dừng (KeyboardInterrupt)." if LANG == "vi" else "\nStopped (KeyboardInterrupt).", file=sys.stderr)
         sys.exit(130)
     except BaseException:
         et, ev, tb = sys.exc_info()
@@ -65,7 +81,7 @@ def main() -> None:
         print("".join(traceback.format_exception_only(et, ev)), end="", file=sys.stderr)
         hint = HINTS.get(et.__name__ if et else "")
         if hint:
-            print(f"💡 Gợi ý: {hint}", file=sys.stderr)
+            print(f"💡 {'Gợi ý' if LANG == 'vi' else 'Hint'}: {hint}", file=sys.stderr)
         sys.exit(1)
 
 

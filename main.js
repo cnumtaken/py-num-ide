@@ -9,6 +9,32 @@ const os = require('os');
 const { spawn, execFile } = require('child_process');
 
 // Client ID của GitHub OAuth App (không phải bí mật). Đặt trong config.json để dễ đổi.
+const EN_MAIN = {
+  'Tệp quá lớn (> 5 MB).': 'File is too large (> 5 MB).',
+  'Đã có tệp cùng tên.': 'A file with that name already exists.',
+  'Đã có tệp/thư mục cùng tên.': 'A file or folder with that name already exists.',
+  'Không tìm được tên trống.': 'Could not find a free name.',
+  'Không thể chép thư mục vào chính nó.': "A folder can't be copied into itself.",
+  'Tất cả': 'All files',
+  'Không chạy được Python: {0}': "Couldn't start Python: {0}",
+  'Hãy cài Python từ python.org hoặc dùng bản cài đặt có kèm Python.': 'Install Python from python.org or use the installer that bundles Python.',
+  '\n⏱ Quá 10 giây, đã dừng (có thể bị lặp vô hạn).\n': '\n⏱ Stopped after 10 seconds (possibly an infinite loop).\n',
+  'Quá 10 giây, đã dừng.': 'Stopped after 10 seconds.',
+  'Không ghi được kết quả chạy từng dòng.': "Couldn't record the step-through.",
+  'Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.': 'Your session expired. Please sign in again.',
+  'GitHub báo lỗi {0}: {1}': 'GitHub error {0}: {1}',
+  'Bản này chưa được cấu hình GitHub Client ID.': "This build isn't set up with a GitHub Client ID.",
+  'Không lấy được mã đăng nhập.': "Couldn't get a sign-in code.",
+  'Mã đã hết hạn, hãy thử lại.': 'The code expired. Please try again.',
+  'Bạn đã từ chối đăng nhập.': 'You declined the sign-in.',
+  'Bạn chưa đăng nhập GitHub.': "You're not signed in to GitHub.",
+};
+// Dịch chuỗi ở tiến trình chính theo ngôn ngữ trong cài đặt
+function tm(s, ...args) {
+  const out = settings.language === 'vi' ? s : (EN_MAIN[s] || s);
+  return out.replace(/\{(\d)\}/g, (m, i) => (args[i] !== undefined ? String(args[i]) : m));
+}
+
 const CONFIG = (() => {
   try { return JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8')); } catch { return {}; }
 })();
@@ -47,12 +73,12 @@ function pythonCmd() {
 }
 
 function pyEnv() {
-  return { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', PYTHONDONTWRITEBYTECODE: '1' };
+  return { ...process.env, PYTHONIOENCODING: 'utf-8', PYTHONUTF8: '1', PYTHONDONTWRITEBYTECODE: '1', PYNUM_LANG: settings.language === 'vi' ? 'vi' : 'en' };
 }
 
 // ---------- Cài đặt ----------
 const DEFAULT_SETTINGS = {
-  theme: 'dark', uiZoom: 100,
+  language: 'en', theme: 'dark', uiZoom: 100,
   fontFamily: 'Cascadia Code', fontSize: 15, lineHeight: 1.55, ligatures: false, showWhitespace: false, wordWrap: false, minimap: false,
   reduceMotion: 'system', caretAnimation: true, smoothScrolling: true, cursorBlinking: 'smooth',
   quickSuggestions: true, acceptOnEnter: true, autoClose: true,
@@ -92,16 +118,16 @@ function createWindow() {
   // Hiện cửa sổ ngay khi có thể. Không chỉ dựa vào 'ready-to-show' vì trên một số máy Windows sự kiện này không đến.
   const reveal = (why) => {
     if (!win || win.isDestroyed() || win.isVisible()) return;
-    log('hiện cửa sổ:', why);
+    log('show window:', why);
     win.show();
   };
   win.once('ready-to-show', () => reveal('ready-to-show'));
   win.webContents.once('did-finish-load', () => reveal('did-finish-load'));
-  setTimeout(() => reveal('hết thời gian chờ'), 3000);
+  setTimeout(() => reveal('timeout'), 3000);
   win.webContents.on('render-process-gone', (_e, d) => { log('render-process-gone', JSON.stringify(d)); if (!allowClose && d.reason !== 'clean-exit') win.reload(); });
-  win.webContents.on('unresponsive', () => log('renderer không phản hồi'));
+  win.webContents.on('unresponsive', () => log('renderer unresponsive'));
   win.webContents.on('did-fail-load', (_e, code, desc) => log('did-fail-load', code, desc));
-  win.webContents.on('console-message', (_e, level, message, line, src) => { if (level >= 3) log('renderer lỗi:', message, `${path.basename(src || '')}:${line}`); });
+  win.webContents.on('console-message', (_e, level, message, line, src) => { if (level >= 3) log('renderer error:', message, `${path.basename(src || '')}:${line}`); });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.key === 'F12' && !app.isPackaged) win.webContents.toggleDevTools();
@@ -143,14 +169,14 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    log('mở thêm lần nữa');
+    log('second instance');
     if (!win || win.isDestroyed()) { createWindow(); return; }
     if (!win.isVisible()) win.show();
     if (win.isMinimized()) win.restore();
     win.focus();
   });
   app.whenReady().then(() => {
-    log(`khởi động ${app.getVersion()} (${process.platform} ${os.release()})`);
+    log(`start ${app.getVersion()} (${process.platform} ${os.release()})`);
     loadSettings();
     fs.mkdirSync(settings.workspace, { recursive: true });
     seedWorkspace();
@@ -161,10 +187,12 @@ if (!app.requestSingleInstanceLock() && !SMOKE) {
 }
 
 function seedWorkspace() {
-  const f = path.join(settings.workspace, 'chao.py');
+  const f = path.join(settings.workspace, settings.language === 'vi' ? 'chao.py' : 'hello.py');
   try {
     if (fs.readdirSync(settings.workspace).length === 0) {
-      fs.writeFileSync(f, '# Chào mừng đến Py-num IDE!\n# F5: chạy  ·  F10: chạy từng dòng  ·  Ctrl+S: lưu\n\nten = input("Bạn tên gì? ")\nfor i in range(1, 4):\n    print(f"Lần {i}: chào {ten}!")\n');
+      fs.writeFileSync(f, settings.language === 'vi'
+        ? '# Chào mừng đến Py-num IDE!\n# F5: chạy  ·  F10: chạy từng dòng  ·  Ctrl+S: lưu\n\nten = input("Bạn tên gì? ")\nfor i in range(1, 4):\n    print(f"Lần {i}: chào {ten}!")\n'
+        : '# Welcome to Py-num IDE!\n# F5: run  ·  F10: step line by line  ·  Ctrl+S: save\n\nname = input("What is your name? ")\nfor i in range(1, 4):\n    print(f"Round {i}: hello {name}!")\n');
     }
   } catch { /* bỏ qua */ }
 }
@@ -216,32 +244,32 @@ async function readTree(dir, depth = 0) {
 ipcMain.handle('fs:tree', (_e, dir) => readTree(dir));
 ipcMain.handle('fs:read', async (_e, p) => {
   const st = await fsp.stat(p);
-  if (st.size > 5 * 1024 * 1024) throw new Error('Tệp quá lớn (> 5 MB).');
+  if (st.size > 5 * 1024 * 1024) throw new Error(tm('Tệp quá lớn (> 5 MB).'));
   return fsp.readFile(p, 'utf8');
 });
 ipcMain.handle('fs:write', async (_e, p, text) => { await fsp.mkdir(path.dirname(p), { recursive: true }); await fsp.writeFile(p, text, 'utf8'); return true; });
 ipcMain.handle('fs:exists', (_e, p) => fs.existsSync(p));
 ipcMain.handle('fs:createFile', async (_e, p) => {
-  if (fs.existsSync(p)) throw new Error('Đã có tệp cùng tên.');
+  if (fs.existsSync(p)) throw new Error(tm('Đã có tệp cùng tên.'));
   await fsp.mkdir(path.dirname(p), { recursive: true });
   await fsp.writeFile(p, '', 'utf8'); return p;
 });
 ipcMain.handle('fs:createDir', async (_e, p) => { await fsp.mkdir(p, { recursive: true }); return p; });
 ipcMain.handle('fs:rename', async (_e, a, b) => {
-  if (fs.existsSync(b)) throw new Error('Đã có tệp/thư mục cùng tên.');
+  if (fs.existsSync(b)) throw new Error(tm('Đã có tệp/thư mục cùng tên.'));
   await fsp.rename(a, b); return b;
 });
 async function uniquePath(p) {
   if (!fs.existsSync(p)) return p;
   const ext = path.extname(p), base = p.slice(0, p.length - ext.length);
   for (let i = 2; i < 1000; i++) { const c = `${base} (${i})${ext}`; if (!fs.existsSync(c)) return c; }
-  throw new Error('Không tìm được tên trống.');
+  throw new Error(tm('Không tìm được tên trống.'));
 }
 ipcMain.handle('fs:copyInto', async (_e, srcs, destDir) => {
   const out = [];
   for (const src of srcs) {
     const rel = path.relative(src, destDir);
-    if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) throw new Error('Không thể chép thư mục vào chính nó.');
+    if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) throw new Error(tm('Không thể chép thư mục vào chính nó.'));
     const dest = await uniquePath(path.join(destDir, path.basename(src)));
     await fsp.cp(src, dest, { recursive: true, errorOnExist: true, force: false });
     out.push(dest);
@@ -263,7 +291,7 @@ ipcMain.handle('fs:watch', (_e, dir) => {
 });
 
 ipcMain.handle('dialog:openFile', async () => {
-  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Python', extensions: ['py', 'pyw'] }, { name: 'Tất cả', extensions: ['*'] }] });
+  const r = await dialog.showOpenDialog(win, { properties: ['openFile', 'multiSelections'], filters: [{ name: 'Python', extensions: ['py', 'pyw'] }, { name: tm('Tất cả'), extensions: ['*'] }] });
   return r.canceled ? [] : r.filePaths;
 });
 ipcMain.handle('dialog:openFolder', async () => {
@@ -271,7 +299,7 @@ ipcMain.handle('dialog:openFolder', async () => {
   return r.canceled ? null : r.filePaths[0];
 });
 ipcMain.handle('dialog:saveAs', async (_e, defaultPath) => {
-  const r = await dialog.showSaveDialog(win, { defaultPath, filters: [{ name: 'Python', extensions: ['py'] }, { name: 'Tất cả', extensions: ['*'] }] });
+  const r = await dialog.showSaveDialog(win, { defaultPath, filters: [{ name: 'Python', extensions: ['py'] }, { name: tm('Tất cả'), extensions: ['*'] }] });
   return r.canceled ? null : r.filePath;
 });
 
@@ -309,7 +337,7 @@ ipcMain.handle('run:start', async (e, { code, filePath }) => {
   const send = (ch, data) => { if (!e.sender.isDestroyed()) e.sender.send(ch, id, data); };
   proc.stdout.on('data', (d) => send('run:out', d.toString('utf8')));
   proc.stderr.on('data', (d) => send('run:err', d.toString('utf8')));
-  proc.on('error', (err) => send('run:err', `Không chạy được Python: ${err.message}\n${py.bundled ? '' : 'Hãy cài Python từ python.org hoặc dùng bản cài đặt có kèm Python.'}\n`));
+  proc.on('error', (err) => send('run:err', `${tm('Không chạy được Python: {0}', err.message)}\n${py.bundled ? '' : tm('Hãy cài Python từ python.org hoặc dùng bản cài đặt có kèm Python.')}\n`));
   proc.on('close', (codeNum, signal) => { procs.delete(id); send('run:exit', { code: codeNum, signal, ms: Date.now() - started }); });
   return { id };
 });
@@ -326,7 +354,7 @@ ipcMain.handle('run:capture', async (_e, { code, stdinText }) => {
   return new Promise((resolve) => {
     let out = '', err = '', done = false;
     const proc = spawn(py.cmd, [...py.args, '-u', path.join(resDir, 'run.py'), file], { cwd, env: { ...pyEnv(), PYNUM_ECHO_INPUT: '1' }, windowsHide: true });
-    const timer = setTimeout(() => { if (!done) { killTree(proc); err += '\n⏱ Quá 10 giây, đã dừng (có thể bị lặp vô hạn).\n'; } }, 10000);
+    const timer = setTimeout(() => { if (!done) { killTree(proc); err += tm('\n⏱ Quá 10 giây, đã dừng (có thể bị lặp vô hạn).\n'); } }, 10000);
     proc.stdout.on('data', (d) => { out += d; if (out.length > 200000) killTree(proc); });
     proc.stderr.on('data', (d) => { err += d; });
     proc.on('error', (er) => { err += String(er); });
@@ -344,13 +372,13 @@ ipcMain.handle('trace:run', async (_e, { code, stdinText }) => {
   return new Promise((resolve) => {
     let err = '';
     const proc = spawn(py.cmd, [...py.args, path.join(resDir, 'tracer.py'), file, outFile], { cwd, env: pyEnv(), windowsHide: true });
-    const timer = setTimeout(() => { killTree(proc); err += 'Quá 10 giây, đã dừng.'; }, 10000);
+    const timer = setTimeout(() => { killTree(proc); err += tm('Quá 10 giây, đã dừng.'); }, 10000);
     proc.stderr.on('data', (d) => { err += d; });
     proc.on('error', (er) => { err += String(er); });
     proc.on('close', async () => {
       clearTimeout(timer);
       try { resolve({ ok: true, data: JSON.parse(await fsp.readFile(outFile, 'utf8')) }); }
-      catch { resolve({ ok: false, error: err || 'Không ghi được kết quả chạy từng dòng.' }); }
+      catch { resolve({ ok: false, error: err || tm('Không ghi được kết quả chạy từng dòng.') }); }
     });
     proc.stdin.end(stdinText || '');
   });
@@ -379,8 +407,8 @@ async function gh(pathname, opts = {}) {
     ...opts,
     headers: { Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', Authorization: `Bearer ${ghToken}`, 'User-Agent': 'Py-num-IDE', ...(opts.headers || {}) },
   });
-  if (r.status === 401) { storeToken(null); ghUser = null; throw new Error('Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.'); }
-  if (!r.ok) throw new Error(`GitHub báo lỗi ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  if (r.status === 401) { storeToken(null); ghUser = null; throw new Error(tm('Phiên đăng nhập đã hết hạn, hãy đăng nhập lại.')); }
+  if (!r.ok) throw new Error(tm('GitHub báo lỗi {0}: {1}', r.status, (await r.text()).slice(0, 200)));
   return r.status === 204 ? null : r.json();
 }
 
@@ -403,13 +431,13 @@ ipcMain.handle('gh:me', async () => {
 });
 
 ipcMain.handle('gh:loginStart', async () => {
-  if (!GITHUB_CLIENT_ID) throw new Error('Bản này chưa được cấu hình GitHub Client ID.');
+  if (!GITHUB_CLIENT_ID) throw new Error(tm('Bản này chưa được cấu hình GitHub Client ID.'));
   const r = await fetch('https://github.com/login/device/code', {
     method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     body: JSON.stringify({ client_id: GITHUB_CLIENT_ID, scope: 'gist read:user' }),
   });
   const d = await r.json();
-  if (!d.device_code) throw new Error(d.error_description || 'Không lấy được mã đăng nhập.');
+  if (!d.device_code) throw new Error(d.error_description || tm('Không lấy được mã đăng nhập.'));
   return d;
 });
 
@@ -432,8 +460,8 @@ ipcMain.handle('gh:loginPoll', async (_e, deviceCode, interval) => {
     } catch { continue; } // mất mạng tạm thời
     if (d.access_token) { storeToken(d.access_token); return { ok: true, user: await fetchUser() }; }
     if (d.error === 'slow_down') wait += 5000;
-    else if (d.error === 'expired_token') return { ok: false, error: 'Mã đã hết hạn, hãy thử lại.' };
-    else if (d.error === 'access_denied') return { ok: false, error: 'Bạn đã từ chối đăng nhập.' };
+    else if (d.error === 'expired_token') return { ok: false, error: tm('Mã đã hết hạn, hãy thử lại.') };
+    else if (d.error === 'access_denied') return { ok: false, error: tm('Bạn đã từ chối đăng nhập.') };
     else if (d.error && d.error !== 'authorization_pending') return { ok: false, error: d.error_description || d.error };
   }
   return { ok: false, cancelled: true };
@@ -478,7 +506,7 @@ async function findGist() {
 }
 
 ipcMain.handle('sync:push', async () => {
-  if (!ghToken) throw new Error('Bạn chưa đăng nhập GitHub.');
+  if (!ghToken) throw new Error(tm('Bạn chưa đăng nhập GitHub.'));
   const dir = settings.workspace;
   const rels = await listLocal(dir);
   const files = {};
@@ -501,7 +529,7 @@ ipcMain.handle('sync:push', async () => {
 });
 
 ipcMain.handle('sync:pull', async () => {
-  if (!ghToken) throw new Error('Bạn chưa đăng nhập GitHub.');
+  if (!ghToken) throw new Error(tm('Bạn chưa đăng nhập GitHub.'));
   const g = await findGist();
   if (!g) return { count: 0, empty: true };
   const dir = settings.workspace;

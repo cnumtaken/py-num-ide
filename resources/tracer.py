@@ -29,7 +29,9 @@ class StepLimit(Exception):
 def fake_input(prompt=""):
     buf.write(str(prompt))
     if stdin_pos[0] >= len(stdin_lines):
-        raise EOFError("Hết dữ liệu đầu vào: hãy điền thêm dòng vào ô 'Input' trước khi chạy từng dòng.")
+        raise EOFError("Hết dữ liệu đầu vào: hãy điền thêm dòng vào ô 'Input' trước khi chạy từng dòng."
+                       if os.environ.get("PYNUM_LANG") == "vi" else
+                       "Ran out of input: add more lines to the 'Input' box before stepping through.")
     value = stdin_lines[stdin_pos[0]]
     stdin_pos[0] += 1
     buf.write(value + "\n")
@@ -46,7 +48,7 @@ def short(v):
         else:
             r = repr(v)
     except Exception as e:  # repr lỗi
-        r = f"<không hiển thị được: {type(e).__name__}>"
+        r = f"<repr failed: {type(e).__name__}>"
     if len(r) > MAX_REPR:
         r = r[: MAX_REPR - 1] + "…"
     return r
@@ -54,9 +56,9 @@ def short(v):
 
 def type_name(v):
     if isinstance(v, types.FunctionType):
-        return "hàm"
+        return "function"
     if isinstance(v, type):
-        return "lớp"
+        return "class"
     return type(v).__name__
 
 
@@ -72,10 +74,10 @@ def collect(ns, is_global):
         if isinstance(v, types.ModuleType):
             continue
         if isinstance(v, types.FunctionType):
-            out.append([k, "hàm", f"<hàm {v.__name__}>"])
+            out.append([k, "function", f"<function {v.__name__}>"])
             continue
         if isinstance(v, type):
-            out.append([k, "lớp", f"<lớp {v.__name__}>"])
+            out.append([k, "class", f"<class {v.__name__}>"])
             continue
         out.append([k, type_name(v), short(v)])
     return out
@@ -90,7 +92,7 @@ def snapshot(frame, event, arg):
             name = f.f_code.co_name
             is_mod = name == "<module>"
             frames.append({
-                "name": "Toàn cục" if is_mod else f"{name}()",
+                "name": "<module>" if is_mod else f"{name}()",
                 "vars": collect(f.f_globals if is_mod else f.f_locals, is_mod),
             })
         f = f.f_back

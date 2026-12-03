@@ -7,6 +7,8 @@
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const basename = (p) => String(p).split(/[\\/]/).pop();
   const dirname = (p) => String(p).replace(/[\\/][^\\/]*$/, '');
+  // Lỗi từ tiến trình chính có tiền tố "Error invoking remote method ...": bỏ đi cho dễ đọc
+  const errMsg = (e) => String((e && e.message) || e).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '');
   const debounce = (fn, ms) => { let t; return (...a) => { clearTimeout(t); t = setTimeout(() => fn(...a), ms); }; };
 
   let INFO = {}, S = {}, SEP = '/';
@@ -27,6 +29,8 @@
     INFO = await api.app.info();
     S = await api.settings.get();
     SEP = INFO.platform === 'win32' ? '\\' : '/';
+    I18N.lang = S.language;
+    I18N.applyStatic();
     document.body.classList.add(INFO.platform === 'win32' ? 'win' : INFO.platform === 'darwin' ? 'mac' : 'linux');
     applyAll();
     document.documentElement.style.setProperty('--side', `${S.sidebarWidth}px`);
@@ -49,8 +53,8 @@
 
   function showPython(v) {
     const el = $('#sbPython');
-    if (!v) { el.innerHTML = '<span style="color:var(--red)">Không tìm thấy Python</span>'; return; }
-    el.textContent = `${v} · ${INFO.bundledPython ? 'kèm app' : 'của máy'}`;
+    if (!v) { el.innerHTML = tr('<span style="color:var(--red)">Không tìm thấy Python</span>'); return; }
+    el.textContent = `${v} · ${INFO.bundledPython ? tr('kèm app') : tr('của máy')}`;
   }
 
   // ================= Editor =================
@@ -90,26 +94,28 @@
       fixedOverflowWidgets: true, mouseWheelZoom: true, wordBasedSuggestions: 'off', dropIntoEditor: { enabled: false },
       ...editorOptions(),
     });
-    editor.onDidChangeCursorPosition((e) => { $('#sbPos').textContent = `Dòng ${e.position.lineNumber}, Cột ${e.position.column}`; });
+    editor.onDidChangeCursorPosition((e) => { $('#sbPos').textContent = tr('Dòng {p0}, Cột {p1}', { p0: (e.position.lineNumber), p1: (e.position.column) }); });
     registerCompletions();
   }
 
   const KEYWORDS = ['False', 'None', 'True', 'and', 'as', 'assert', 'break', 'class', 'continue', 'def', 'del', 'elif', 'else', 'except', 'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is', 'lambda', 'nonlocal', 'not', 'or', 'pass', 'raise', 'return', 'try', 'while', 'with', 'yield'];
   const BUILTINS = ['print', 'input', 'len', 'range', 'int', 'float', 'str', 'bool', 'list', 'dict', 'set', 'tuple', 'sum', 'min', 'max', 'abs', 'round', 'sorted', 'reversed', 'enumerate', 'zip', 'map', 'filter', 'open', 'type', 'isinstance', 'bin', 'hex', 'oct', 'ord', 'chr', 'any', 'all', 'pow', 'divmod'];
   // Mẫu code: nhãn ghi rõ sẽ chèn gì, gõ từ khóa (filter) là thấy. Chỉ gợi ý ở đầu câu lệnh.
+  /*i18n-off*/
   const SNIPPETS = [
     ['for', 'for i in range(…)', 'for ${1:i} in range(${2:n}):\n\t${0:pass}', 'Vòng lặp với range'],
     ['for', 'for x in …', 'for ${1:x} in ${2:a}:\n\t${0:pass}', 'Duyệt từng phần tử'],
-    ['while', 'while …:', 'while ${1:dieu_kien}:\n\t${0:pass}', 'Vòng lặp while'],
-    ['if', 'if …:', 'if ${1:dieu_kien}:\n\t${0:pass}', 'Câu lệnh if'],
-    ['if', 'if … else …', 'if ${1:dieu_kien}:\n\t${2:pass}\nelse:\n\t${0:pass}', 'if kèm else'],
-    ['def', 'def ten_ham(…):', 'def ${1:ten_ham}(${2:x}):\n\t${0:return x}', 'Định nghĩa hàm'],
-    ['class', 'class TenLop:', 'class ${1:TenLop}:\n\tdef __init__(self${2:, x}):\n\t\t${0:self.x = x}', 'Định nghĩa lớp'],
+    ['while', 'while …:', 'while ${1:condition}:\n\t${0:pass}', 'Vòng lặp while'],
+    ['if', 'if …:', 'if ${1:condition}:\n\t${0:pass}', 'Câu lệnh if'],
+    ['if', 'if … else …', 'if ${1:condition}:\n\t${2:pass}\nelse:\n\t${0:pass}', 'if kèm else'],
+    ['def', 'def name(…):', 'def ${1:name}(${2:x}):\n\t${0:return x}', 'Định nghĩa hàm'],
+    ['class', 'class Name:', 'class ${1:Name}:\n\tdef __init__(self${2:, x}):\n\t\t${0:self.x = x}', 'Định nghĩa lớp'],
     ['try', 'try … except', 'try:\n\t${1:pass}\nexcept ${2:Exception} as e:\n\t${0:print(e)}', 'Bắt lỗi'],
     ['main', 'if __name__ == "__main__"', 'def main():\n\t${0:pass}\n\n\nif __name__ == "__main__":\n\tmain()', 'Hàm main'],
     ['int input', 'n = int(input())', '${1:n} = int(input(${2}))', 'Nhập một số nguyên'],
     ['list map input', 'a = list(map(int, input().split()))', '${1:a} = list(map(int, input().split()))', 'Nhập dãy số trên một dòng'],
   ];
+  /*i18n-on*/
   const KW_SET = new Set(KEYWORDS);
   const BI_SET = new Set(BUILTINS);
   function codeContext(before) {
@@ -158,8 +164,8 @@
           suggestions: [
             ...[...words].map((t) => ({ label: t, kind: K.Variable, insertText: t, range, sortText: `1${t}` })),
             ...KEYWORDS.map((k) => ({ label: k, kind: K.Keyword, insertText: k, range, sortText: `2${k}` })),
-            ...BUILTINS.map((b) => ({ label: b, kind: K.Function, insertText: nextIsParen ? b : `${b}($0)`, insertTextRules: Rule, range, detail: 'hàm có sẵn', sortText: `2${b}` })),
-            ...(atStatementStart ? SNIPPETS.map(([f, l, t, d]) => ({ label: l, filterText: f, kind: K.Snippet, insertText: t, insertTextRules: Rule, range, detail: d, sortText: `3${f}` })) : []),
+            ...BUILTINS.map((b) => ({ label: b, kind: K.Function, insertText: nextIsParen ? b : `${b}($0)`, insertTextRules: Rule, range, detail: tr('hàm có sẵn'), sortText: `2${b}` })),
+            ...(atStatementStart ? SNIPPETS.map(([f, l, t, d]) => ({ label: l, filterText: f, kind: K.Snippet, insertText: t, insertTextRules: Rule, range, detail: tr(d), sortText: `3${f}` })) : []),
           ],
         };
       },
@@ -216,13 +222,13 @@
 
   function renderTabs() {
     const host = $('#tabs');
-    host.innerHTML = tabs.map((t) => `<div class="tab ${t === active ? 'active' : ''} ${isDirty(t) ? 'dirty' : ''}" draggable="true" data-id="${t.id}" title="${esc(t.path || 'Chưa lưu')}">${icon(langFor(t.name) === 'python' ? 'py' : 'file')}<span>${esc(t.name)}</span><span class="x" data-close="${t.id}">${icon('close')}</span></div>`).join('');
+    host.innerHTML = tabs.map((t) => `<div class="tab ${t === active ? 'active' : ''} ${isDirty(t) ? 'dirty' : ''}" draggable="true" data-id="${t.id}" title="${esc(t.path || tr('Chưa lưu'))}">${icon(langFor(t.name) === 'python' ? 'py' : 'file')}<span>${esc(t.name)}</span><span class="x" data-close="${t.id}">${icon('close')}</span></div>`).join('');
     if (!tabs.length) showWelcome();
   }
 
   async function closeTab(tab) {
     if (isDirty(tab)) {
-      const r = await modal({ title: `Lưu thay đổi trong “${tab.name}”?`, text: 'Nếu không lưu, thay đổi sẽ bị mất.', buttons: [{ label: 'Hủy', value: null, kind: 'ghost' }, { label: 'Không lưu', value: 'discard' }, { label: 'Lưu', value: 'save', kind: 'primary' }] });
+      const r = await modal({ title: tr('Lưu thay đổi trong “{p0}”?', { p0: (tab.name) }), text: tr('Nếu không lưu, thay đổi sẽ bị mất.'), buttons: [{ label: tr('Hủy'), value: null, kind: 'ghost' }, { label: tr('Không lưu'), value: 'discard' }, { label: tr('Lưu'), value: 'save', kind: 'primary' }] });
       if (!r) return false;
       if (r === 'save' && !(await saveTab(tab))) return false;
     }
@@ -247,7 +253,7 @@
       const t = newTab({ path: p, content: text });
       addRecent(p);
       return t;
-    } catch (e) { toast(`Không mở được tệp: ${e.message || e}`, 'err'); return null; }
+    } catch (e) { toast(tr('Không mở được tệp: {p0}', { p0: (errMsg(e)) }), 'err'); return null; }
   }
 
   async function saveTab(tab, saveAs = false, quiet = false) {
@@ -266,12 +272,12 @@
         if (tab === active) $('#runFile').textContent = tab.name;
       }
       renderTabs(); persistSession();
-      if (!quiet) toast(`Đã lưu ${tab.name}`, 'ok', 1600);
+      if (!quiet) toast(tr('Đã lưu {p0}', { p0: (tab.name) }), 'ok', 1600);
       return true;
-    } catch (e) { toast(`Lưu thất bại: ${e.message || e}`, 'err'); return false; }
+    } catch (e) { toast(tr('Lưu thất bại: {p0}', { p0: (errMsg(e)) }), 'err'); return false; }
   }
 
-  function newUntitled() { newTab({ name: `chua_dat_ten_${untitledSeq++}.py`, clean: true }); }
+  function newUntitled() { newTab({ name: `${I18N.lang === 'vi' ? 'chua_dat_ten' : 'untitled'}_${untitledSeq++}.py`, clean: true }); }
 
   function addRecent(p) {
     S.recent = [p, ...(S.recent || []).filter((x) => x !== p)].slice(0, 8);
@@ -291,7 +297,7 @@
         if (await api.fs.exists(it.path)) { try { newTab({ path: it.path, content: await api.fs.read(it.path), select: false }); } catch { /* bỏ */ } }
       } else if (it.name) {
         newTab({ name: it.name, content: it.content || '', select: false, clean: !it.content || it.dirty === false });
-        const m = /chua_dat_ten_(\d+)/.exec(it.name);
+        const m = /(?:chua_dat_ten|untitled)_(\d+)/.exec(it.name);
         if (m) untitledSeq = Math.max(untitledSeq, Number(m[1]) + 1);
       }
     }
@@ -305,20 +311,20 @@
     $('#runFile').textContent = '';
     const recent = (S.recent || []).slice(0, 6);
     w.innerHTML = `
-      <div class="wl-hero"><img src="logo.svg" alt=""><div><h1>Py-num IDE</h1><p>Code Python, chạy từng dòng để xem biến thay đổi, luyện đoán kết quả cho đề thi Tin.</p></div></div>
+      <div class="wl-hero"><img src="logo.svg" alt=""><div><h1>Py-num IDE</h1><p>${tr('Code Python, chạy từng dòng để xem biến thay đổi, tự đoán kết quả rồi so sánh.')}</p></div></div>
       <div class="wl-grid">
-        <div><h2>Bắt đầu</h2>
-          <button class="wl-act" data-act="new">${icon('filePlus')}Tệp Python mới<kbd>Ctrl+N</kbd></button>
-          <button class="wl-act" data-act="open">${icon('file')}Mở tệp…<kbd>Ctrl+O</kbd></button>
-          <button class="wl-act" data-act="folder">${icon('folderOpen')}Mở thư mục…</button>
-          <button class="wl-act" data-act="quick">${icon('search')}Tìm tệp theo tên…<kbd>Ctrl+P</kbd></button>
+        <div><h2>${tr('Bắt đầu')}</h2>
+          <button class="wl-act" data-act="new">${icon('filePlus')}${tr('Tệp Python mới')}<kbd>Ctrl+N</kbd></button>
+          <button class="wl-act" data-act="open">${icon('file')}${tr('Mở tệp…')}<kbd>Ctrl+O</kbd></button>
+          <button class="wl-act" data-act="folder">${icon('folderOpen')}${tr('Mở thư mục…')}</button>
+          <button class="wl-act" data-act="quick">${icon('search')}${tr('Tìm tệp theo tên…')}<kbd>Ctrl+P</kbd></button>
         </div>
-        <div><h2>Mở gần đây</h2>
-          ${recent.length ? recent.map((p) => `<button class="wl-act" data-recent="${esc(p)}">${icon('py')}${esc(basename(p))}<span class="recent-path">${esc(dirname(p))}</span></button>`).join('') : '<div class="empty">Chưa có tệp nào.</div>'}
+        <div><h2>${tr('Mở gần đây')}</h2>
+          ${recent.length ? recent.map((p) => `<button class="wl-act" data-recent="${esc(p)}">${icon('py')}${esc(basename(p))}<span class="recent-path">${esc(dirname(p))}</span></button>`).join('') : `<div class="empty">${tr('Chưa có tệp nào.')}</div>`}
         </div>
-        <div><h2>Phím tắt</h2>
-          ${SHORTCUTS.slice(0, 7).map(([a, k]) => `<div class="kbd-row">${esc(a)}<kbd>${esc(k)}</kbd></div>`).join('')}
-          <button class="wl-act" data-act="keys">${icon('gear')}Xem tất cả phím tắt</button>
+        <div><h2>${tr('Phím tắt')}</h2>
+          ${SHORTCUTS.slice(0, 7).map(([a, k]) => `<div class="kbd-row">${esc(tr(a))}<kbd>${esc(k)}</kbd></div>`).join('')}
+          <button class="wl-act" data-act="keys">${icon('gear')}${tr('Xem tất cả phím tắt')}</button>
         </div>
       </div>`;
   }
@@ -345,7 +351,7 @@
       }
     };
     walk(treeData, 0);
-    $('#tree').innerHTML = rows.join('') || '<div class="empty">Thư mục trống. Bấm “Tệp mới” để bắt đầu.</div>';
+    $('#tree').innerHTML = rows.join('') || tr('<div class="empty">Thư mục trống. Bấm “Tệp mới” để bắt đầu.</div>');
   }
   function findNode(p, nodes = treeData) {
     for (const n of nodes) { if (n.path === p) return n; if (n.dir) { const f = findNode(p, n.children); if (f) return f; } }
@@ -357,37 +363,37 @@
   }
 
   async function createFile(dir = targetDir()) {
-    const r = await modal({ title: 'Tệp mới', input: { value: 'bai_moi.py', selectBase: true }, buttons: [{ label: 'Hủy', value: null, kind: 'ghost' }, { label: 'Tạo', value: 'ok', kind: 'primary' }] });
+    const r = await modal({ title: tr('Tệp mới'), input: { value: I18N.lang === 'vi' ? 'bai_moi.py' : 'new_file.py', selectBase: true }, buttons: [{ label: tr('Hủy'), value: null, kind: 'ghost' }, { label: tr('Tạo'), value: 'ok', kind: 'primary' }] });
     if (!r || !r.text.trim()) return;
     let name = r.text.trim();
     if (!/\.\w+$/.test(name)) name += '.py';
-    try { const p = await api.fs.createFile(join(dir, name)); treeOpen.add(dir); await loadTree(); openFile(p); } catch (e) { toast(e.message || String(e), 'err'); }
+    try { const p = await api.fs.createFile(join(dir, name)); treeOpen.add(dir); await loadTree(); openFile(p); } catch (e) { toast(errMsg(e), 'err'); }
   }
   async function createFolder(dir = targetDir()) {
-    const r = await modal({ title: 'Thư mục mới', input: { value: 'thu_muc_moi' }, buttons: [{ label: 'Hủy', value: null, kind: 'ghost' }, { label: 'Tạo', value: 'ok', kind: 'primary' }] });
+    const r = await modal({ title: tr('Thư mục mới'), input: { value: I18N.lang === 'vi' ? 'thu_muc_moi' : 'new_folder' }, buttons: [{ label: tr('Hủy'), value: null, kind: 'ghost' }, { label: tr('Tạo'), value: 'ok', kind: 'primary' }] });
     if (!r || !r.text.trim()) return;
     const p = join(dir, r.text.trim());
     await api.fs.createDir(p); treeOpen.add(dir); treeOpen.add(p); loadTree();
   }
   async function renamePath(p) {
-    const r = await modal({ title: 'Đổi tên', input: { value: basename(p), selectBase: true }, buttons: [{ label: 'Hủy', value: null, kind: 'ghost' }, { label: 'Đổi tên', value: 'ok', kind: 'primary' }] });
+    const r = await modal({ title: tr('Đổi tên'), input: { value: basename(p), selectBase: true }, buttons: [{ label: tr('Hủy'), value: null, kind: 'ghost' }, { label: tr('Đổi tên'), value: 'ok', kind: 'primary' }] });
     if (!r || !r.text.trim() || r.text.trim() === basename(p)) return;
     const np = join(dirname(p), r.text.trim());
     try {
       await api.fs.rename(p, np);
       for (const t of tabs) if (t.path && t.path.startsWith(p)) { t.path = np + t.path.slice(p.length); t.name = basename(t.path); monaco.editor.setModelLanguage(t.model, langFor(t.name)); }
       renderTabs(); loadTree(); persistSession();
-    } catch (e) { toast(e.message || String(e), 'err'); }
+    } catch (e) { toast(errMsg(e), 'err'); }
   }
   async function deletePath(p) {
     const n = findNode(p);
-    const r = await modal({ title: `Xóa “${basename(p)}”?`, text: `${n && n.dir ? 'Thư mục và mọi tệp bên trong' : 'Tệp'} sẽ được chuyển vào Thùng rác, bạn vẫn khôi phục được.`, buttons: [{ label: 'Hủy', value: null, kind: 'ghost' }, { label: 'Chuyển vào Thùng rác', value: 'ok', kind: 'danger' }] });
+    const r = await modal({ title: tr('Xóa “{p0}”?', { p0: (basename(p)) }), text: tr('{p0} sẽ được chuyển vào Thùng rác, bạn vẫn khôi phục được.', { p0: (n && n.dir ? tr('Thư mục và mọi tệp bên trong') : tr('Tệp này')) }), buttons: [{ label: tr('Hủy'), value: null, kind: 'ghost' }, { label: tr('Chuyển vào Thùng rác'), value: 'ok', kind: 'danger' }] });
     if (!r) return;
     try {
       await api.fs.trash(p);
       for (const t of [...tabs]) if (t.path && t.path.startsWith(p)) { t.saved = t.model.getAlternativeVersionId(); await closeTab(t); }
       loadTree();
-    } catch (e) { toast(e.message || String(e), 'err'); }
+    } catch (e) { toast(errMsg(e), 'err'); }
   }
   async function openFolder() {
     const d = await api.dialog.openFolder();
@@ -395,7 +401,7 @@
     S.workspace = d; treeOpen.clear();
     await api.settings.set({ workspace: d });
     api.fs.watch(d); loadTree();
-    toast(`Đang mở thư mục ${basename(d)}`, 'info', 1800);
+    toast(tr('Đang mở thư mục {p0}', { p0: (basename(d)) }), 'info', 1800);
   }
 
   // ================= Terminal & chạy code =================
@@ -414,15 +420,15 @@
   function linkify(text) {
     return esc(text)
       .replace(/File &quot;([^&]+?)&quot;, line (\d+)/g, (m, f, l) => `File &quot;${f}&quot;, <a class="jump" data-line="${l}" data-file="${f}">line ${l}</a>`)
-      .replace(/(💡 Gợi ý:[^\n]*)/g, '<span class="hint">$1</span>');
+      .replace(/(💡 [^\n]*)/g, '<span class="hint">$1</span>');
   }
   const termSys = (t, ok = false) => termWrite(`${t}\n`, `sys${ok ? ' ok' : ''}`);
   const termClear = () => { term().innerHTML = ''; };
 
   async function run() {
-    if (currentRun) { toast('Chương trình đang chạy. Bấm Dừng (Shift+F5) trước.'); return; }
+    if (currentRun) { toast(tr('Chương trình đang chạy. Bấm Dừng (Shift+F5) trước.')); return; }
     const tab = active;
-    if (!tab) { toast('Hãy mở hoặc tạo một tệp trước.'); return; }
+    if (!tab) { toast(tr('Hãy mở hoặc tạo một tệp trước.')); return; }
     if (tab.path && isDirty(tab)) await saveTab(tab, false, true);
     openPanel('term');
     if (S.clearOnRun) termClear(); else if (term().childNodes.length) termWrite('\n');
@@ -441,7 +447,7 @@
     $('#btnStop').disabled = !on;
     const inp = $('#termIn');
     inp.disabled = !on;
-    inp.placeholder = on ? 'Nhập dữ liệu cho input() rồi Enter…' : 'Chương trình chưa chạy';
+    inp.placeholder = on ? tr('Nhập dữ liệu cho input() rồi Enter…') : tr('Chương trình chưa chạy');
     $('#termForm').classList.toggle('live', on);
     if (on) setTimeout(() => inp.focus(), 50);
   }
@@ -460,9 +466,9 @@
     currentRun = null;
     setRunning(false);
     const sec = (info.ms / 1000).toFixed(2);
-    if (info.code === 0) termSys(`\n■ Chạy xong sau ${sec}s`, true);
-    else if (info.code === null) termSys(`\n■ Đã dừng sau ${sec}s`);
-    else { termSys(`\n■ Kết thúc với lỗi (mã ${info.code}) sau ${sec}s`); markErrorFromStderr(tab); }
+    if (info.code === 0) termSys(tr('\n■ Chạy xong sau {p0}s', { p0: (sec) }), true);
+    else if (info.code === null) termSys(tr('\n■ Đã dừng sau {p0}s', { p0: (sec) }));
+    else { termSys(tr('\n■ Kết thúc với lỗi (mã {p0}) sau {p1}s', { p0: (info.code), p1: (sec) })); markErrorFromStderr(tab); }
   });
 
   function sameFile(a, b) { return a && b && a.replace(/\\/g, '/').toLowerCase() === b.replace(/\\/g, '/').toLowerCase(); }
@@ -483,9 +489,9 @@
   // ================= Chạy từng dòng =================
   async function startTrace() {
     const tab = active;
-    if (!tab) { toast('Hãy mở một tệp Python trước.'); return; }
+    if (!tab) { toast(tr('Hãy mở một tệp Python trước.')); return; }
     openPanel('trace');
-    $('#stInfo').innerHTML = '<span class="wait"><span class="spinner"></span>Đang ghi lại từng bước…</span>';
+    $('#stInfo').innerHTML = tr('<span class="wait"><span class="spinner"></span>Đang ghi lại từng bước…</span>');
     const r = await api.trace.run({ code: tab.model.getValue(), stdinText: $('#traceIn').value });
     if (!r.ok) { $('#stInfo').innerHTML = `<span class="exc">${esc(r.error)}</span>`; return; }
     const d = r.data;
@@ -493,15 +499,15 @@
     $('#staleBar').hidden = true;
     if (!d.steps.length) {
       const e = d.error;
-      $('#stInfo').innerHTML = e ? `<span class="exc">${esc(e.type)}: ${esc(e.msg)}${e.line ? ` (dòng ${e.line})` : ''}</span>` : 'Chương trình không có dòng nào để chạy.';
+      $('#stInfo').innerHTML = e ? `<span class="exc">${esc(e.type)}: ${esc(e.msg)}${e.line ? tr(' (dòng {p0})', { p0: (e.line) }) : ''}</span>` : tr('Chương trình không có dòng nào để chạy.');
       if (e && e.line) markErr(e.line);
-      $('#traceVars').innerHTML = '<div class="empty">Không có bước nào.</div>';
+      $('#traceVars').innerHTML = tr('<div class="empty">Không có bước nào.</div>');
       return;
     }
     $('#stRange').max = d.steps.length - 1;
     showStep(0);
     if (d.error && d.error.type === 'EOFError') {
-      toast('Chương trình cần input(). Điền dữ liệu vào ô Input (mỗi dòng một lần nhập) rồi bấm F10 lại.', 'info', 6000);
+      toast(tr('Chương trình cần input(). Điền dữ liệu vào ô Input (mỗi dòng một lần nhập) rồi bấm F10 lại.'), 'info', 6000);
       $('#traceIn').focus();
     }
   }
@@ -510,8 +516,8 @@
     if (editor) traceDecor = editor.deltaDecorations(traceDecor, []);
     $('#staleBar').hidden = true;
     $('#stRange').max = 0;
-    $('#stInfo').innerHTML = 'Bấm <b>Từng dòng</b> (F10) để bắt đầu.';
-    $('#traceVars').innerHTML = '<div class="empty">Biến sẽ hiện ở đây.</div>';
+    $('#stInfo').innerHTML = tr('Bấm <b>Từng dòng</b> (F10) để bắt đầu.');
+    $('#traceVars').innerHTML = tr('<div class="empty">Biến sẽ hiện ở đây.</div>');
     $('#traceOut').textContent = '';
   }
   function stepTo(i) {
@@ -525,17 +531,17 @@
     const s = steps[i], prev = steps[i - 1];
     $('#stRange').value = i;
     let what = '';
-    if (s.e === 'line') what = 'Sắp chạy dòng được tô vàng.';
-    else if (s.e === 'return' && s.f.length <= 1) what = 'Chạy hết chương trình.';
-    else if (s.e === 'return') what = `${esc(s.f[0].name)} trả về <span class="ret">${esc(s.r)}</span>`;
-    else if (s.e === 'exception') what = `<span class="exc">Gặp lỗi: ${esc(s.x)}</span>`;
+    if (s.e === 'line') what = tr('Sắp chạy dòng được tô vàng.');
+    else if (s.e === 'return' && s.f.length <= 1) what = tr('Chạy hết chương trình.');
+    else if (s.e === 'return') what = tr('{p0} trả về <span class="ret">{p1}</span>', { p0: (esc(s.f[0].name)), p1: (esc(s.r)) });
+    else if (s.e === 'exception') what = tr('<span class="exc">Gặp lỗi: {p0}</span>', { p0: (esc(s.x)) });
     let tail = '';
     if (i === steps.length - 1) {
-      if (error) tail = `<br><span class="exc">Dừng vì ${esc(error.type)}: ${esc(error.msg)}</span>`;
-      else if (truncated) tail = '<br>Đã ghi tối đa 3000 bước (có thể là vòng lặp rất dài).';
-      else tail = '<br>Chương trình đã chạy xong.';
+      if (error) tail = tr('<br><span class="exc">Dừng vì {p0}: {p1}</span>', { p0: (esc(error.type)), p1: (esc(error.msg)) });
+      else if (truncated) tail = tr('<br>Đã ghi tối đa 3000 bước (có thể là vòng lặp rất dài).');
+      else tail = tr('<br>Chương trình đã chạy xong.');
     }
-    $('#stInfo').innerHTML = `Bước <b>${i + 1}</b>/<b>${steps.length}</b> · dòng <b>${s.l}</b><br>${what}${tail}`;
+    $('#stInfo').innerHTML = tr('Bước <b>{p0}</b>/<b>{p1}</b> · dòng <b>{p2}</b><br>{p3}{p4}', { p0: (i + 1), p1: (steps.length), p2: (s.l), p3: (what), p4: (tail) });
     // Biến
     const prevVals = new Map();
     if (prev) prev.f.forEach((fr, k) => fr.vars.forEach(([n, , v]) => prevVals.set(`${prev.f.length - k}|${fr.name}|${n}`, v)));
@@ -546,8 +552,8 @@
         const chg = prev && pv !== v;
         return `<tr class="${chg ? 'chg' : ''}"><td class="k">${esc(n)}</td><td class="t">${esc(t)}</td><td class="v">${esc(v)}</td></tr>`;
       }).join('');
-      return `<div class="frame ${k === 0 ? 'top' : ''}"><h4>${esc(fr.name)}${k === 0 && s.f.length > 1 ? ' · đang chạy' : ''}</h4>${rows ? `<table class="vtab">${rows}</table>` : '<div class="empty">Chưa có biến.</div>'}</div>`;
-    }).join('') || '<div class="empty">Chưa có biến.</div>';
+      return `<div class="frame ${k === 0 ? 'top' : ''}"><h4>${esc(fr.name === '<module>' ? tr('Toàn cục') : fr.name)}${k === 0 && s.f.length > 1 ? tr(' · đang chạy') : ''}</h4>${rows ? `<table class="vtab">${rows}</table>` : tr('<div class="empty">Chưa có biến.</div>')}</div>`;
+    }).join('') || tr('<div class="empty">Chưa có biến.</div>');
     // Output
     const o = i === steps.length - 1 ? stdout.length : s.o;
     const po = prev ? prev.o : 0;
@@ -571,10 +577,10 @@
   // ================= Đoán kết quả =================
   async function compare() {
     const tab = active;
-    if (!tab) { toast('Hãy mở một tệp Python trước.'); return; }
+    if (!tab) { toast(tr('Hãy mở một tệp Python trước.')); return; }
     const btn = $('#btnCompare');
     btn.disabled = true;
-    $('#predResult').innerHTML = '<span class="wait"><span class="spinner"></span>Đang chạy…</span>';
+    $('#predResult').innerHTML = tr('<span class="wait"><span class="spinner"></span>Đang chạy…</span>');
     const r = await api.run.capture({ code: tab.model.getValue(), stdinText: $('#predIn').value });
     btn.disabled = false;
     const norm = (s) => s.replace(/\r/g, '').split('\n').map((l) => l.replace(/\s+$/, '')).join('\n').replace(/\n+$/, '');
@@ -586,12 +592,12 @@
     for (let i = 0; i < n; i++) {
       const a = A[i], g = G[i];
       if (a === g) { ok++; rows.push(`<div class="dline ok">${icon('check')}<span>${esc(a)}</span></div>`); }
-      else rows.push(`<div class="dline bad">${icon('x')}<span>${a === undefined ? '<i>(không có dòng này)</i>' : esc(a)}<small>Bạn đoán: ${g === undefined ? '(bỏ trống)' : esc(g) || '(dòng trống)'}</small></span></div>`);
+      else rows.push(tr('<div class="dline bad">{p0}<span>{p1}<small>Bạn đoán: {p2}</small></span></div>', { p0: (icon('x')), p1: (a === undefined ? tr('<i>(không có dòng này)</i>') : esc(a)), p2: (g === undefined ? tr('(bỏ trống)') : esc(g) || tr('(dòng trống)')) }));
     }
     const perfect = n === 0 || ok === n;
-    let html = `<div class="score ${perfect ? 'ok' : 'bad'}">${icon(perfect ? 'check' : 'x')}${perfect ? 'Chính xác!' : `Đúng ${ok}/${n} dòng`}</div>${rows.join('')}`;
-    if (r.stderr.trim()) html += `<div class="mini-label">Chương trình báo lỗi</div><pre class="out-box" style="color:var(--red)">${esc(r.stderr.trim().split('\n').slice(-3).join('\n'))}</pre>`;
-    if (!guess && !perfect) html = '<div class="empty">Bạn chưa đoán gì. Gõ output vào ô bên trái rồi bấm lại nhé.</div>';
+    let html = `<div class="score ${perfect ? 'ok' : 'bad'}">${icon(perfect ? 'check' : 'x')}${perfect ? tr('Chính xác!') : tr('Đúng {p0}/{p1} dòng', { p0: (ok), p1: (n) })}</div>${rows.join('')}`;
+    if (r.stderr.trim()) html += tr('<div class="mini-label">Chương trình báo lỗi</div><pre class="out-box" style="color:var(--red)">{p0}</pre>', { p0: (esc(r.stderr.trim().split('\n').slice(-3).join('\n'))) });
+    if (!guess && !perfect) html = tr('<div class="empty">Bạn chưa đoán gì. Gõ output vào ô bên trái rồi bấm lại nhé.</div>');
     $('#predResult').innerHTML = html;
   }
   // ================= Bảng dưới & kéo giãn =================
@@ -624,27 +630,27 @@
       $('#accName').textContent = ghUser.name;
     } else {
       av.innerHTML = icon('github');
-      $('#accName').textContent = 'Đăng nhập';
+      $('#accName').textContent = tr('Đăng nhập');
     }
     renderSync();
   }
   function renderSync() {
     const at = S.lastSync ? new Date(S.lastSync) : null;
-    $('#sbSync').textContent = ghUser ? (at ? `Đã đồng bộ ${at.toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}` : 'Chưa đồng bộ') : '';
-    $('#btnSync').title = ghUser ? 'Đẩy code lên GitHub (đồng bộ)' : 'Đăng nhập GitHub để đồng bộ code';
+    $('#sbSync').textContent = ghUser ? (at ? tr('Đã đồng bộ {p0}', { p0: (at.toLocaleString(I18N.lang === 'vi' ? 'vi-VN' : 'en-US', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })) }) : tr('Chưa đồng bộ')) : '';
+    $('#btnSync').title = ghUser ? tr('Đẩy code lên GitHub (đồng bộ)') : tr('Đăng nhập GitHub để đồng bộ code');
   }
   async function login() {
-    if (!INFO.hasClientId) { toast('Bản này chưa cấu hình đăng nhập GitHub.', 'err'); return; }
+    if (!INFO.hasClientId) { toast(tr('Bản này chưa cấu hình đăng nhập GitHub.'), 'err'); return; }
     let d;
-    try { d = await api.gh.loginStart(); } catch (e) { toast(`Không kết nối được GitHub: ${e.message || e}`, 'err'); return; }
+    try { d = await api.gh.loginStart(); } catch (e) { toast(tr('Không kết nối được GitHub: {p0}', { p0: (errMsg(e)) }), 'err'); return; }
     let closeFn = null;
     const poll = api.gh.loginPoll(d.device_code, d.interval);
     const res = modal({
-      title: 'Đăng nhập bằng GitHub',
-      html: `<p>Bấm nút bên dưới để mở GitHub, rồi dán mã này vào (mã đã được sao chép sẵn):</p>
+      title: tr('Đăng nhập bằng GitHub'),
+      html: `<p>${tr('Bấm nút bên dưới để mở GitHub, rồi dán mã này vào (mã đã được sao chép sẵn):')}</p>
         <div class="device-code">${esc(d.user_code)}</div>
-        <div class="wait"><span class="spinner"></span>Đang chờ bạn xác nhận trên GitHub…</div>`,
-      buttons: [{ label: 'Hủy', value: null, kind: 'ghost' }, { label: 'Mở GitHub', value: 'open', kind: 'primary', keep: true }],
+        <div class="wait"><span class="spinner"></span>${tr('Đang chờ bạn xác nhận trên GitHub…')}</div>`,
+      buttons: [{ label: tr('Hủy'), value: null, kind: 'ghost' }, { label: tr('Mở GitHub'), value: 'open', kind: 'primary', keep: true }],
       onButton: (v) => { if (v === 'open') { api.app.copy(d.user_code); api.app.openExternal(d.verification_uri); } },
       onMount: (_el, close) => { closeFn = close; },
     });
@@ -652,8 +658,8 @@
     res.then((v) => { if (v === null) api.gh.loginCancel(); });
     const r = await poll;
     if (closeFn) closeFn('done');
-    if (r.ok) { await refreshAccount(); rerender(); toast(`Đã đăng nhập: ${r.user.name}`, 'ok'); }
-    else if (!r.cancelled) toast(r.error || 'Đăng nhập thất bại.', 'err');
+    if (r.ok) { await refreshAccount(); rerender(); toast(tr('Đã đăng nhập: {p0}', { p0: (r.user.name) }), 'ok'); }
+    else if (!r.cancelled) toast(r.error || tr('Đăng nhập thất bại.'), 'err');
   }
   async function syncPush() {
     if (!ghUser) { login(); return; }
@@ -662,31 +668,31 @@
     try {
       const r = await api.sync.push();
       S.lastSync = r.at; api.settings.set({ lastSync: r.at }); renderSync();
-      toast(`Đã đẩy ${r.count} tệp lên GitHub (Gist bí mật).`, 'ok');
-    } catch (e) { toast(`Đồng bộ lỗi: ${e.message || e}`, 'err'); refreshAccount(); }
+      toast(tr('Đã đẩy {p0} tệp lên GitHub (Gist bí mật).', { p0: (r.count) }), 'ok');
+    } catch (e) { toast(tr('Đồng bộ lỗi: {p0}', { p0: (errMsg(e)) }), 'err'); refreshAccount(); }
     b.classList.remove('busy');
   }
   async function syncPull() {
-    const ok = await modal({ title: 'Kéo code từ GitHub về máy?', text: `Tệp trên GitHub sẽ được ghi vào thư mục “${basename(S.workspace)}”. Tệp nào khác bản trên máy sẽ được sao lưu vào .pynum-backup trước khi ghi đè.`, buttons: [{ label: 'Hủy', value: null, kind: 'ghost' }, { label: 'Kéo về', value: 'ok', kind: 'primary' }] });
+    const ok = await modal({ title: tr('Kéo code từ GitHub về máy?'), text: tr('Tệp trên GitHub sẽ được ghi vào thư mục “{p0}”. Tệp nào khác bản trên máy sẽ được sao lưu vào .pynum-backup trước khi ghi đè.', { p0: (basename(S.workspace)) }), buttons: [{ label: tr('Hủy'), value: null, kind: 'ghost' }, { label: tr('Kéo về'), value: 'ok', kind: 'primary' }] });
     if (!ok) return;
     const b = $('#btnSync');
     b.classList.add('busy');
     try {
       const r = await api.sync.pull();
-      if (r.empty) toast('Trên GitHub chưa có bản đồng bộ nào. Hãy đẩy lên trước.');
+      if (r.empty) toast(tr('Trên GitHub chưa có bản đồng bộ nào. Hãy đẩy lên trước.'));
       else {
-        toast(`Đã kéo về ${r.count} tệp${r.backedUp ? `, sao lưu ${r.backedUp} tệp cũ` : ''}.`, 'ok');
+        toast(tr('Đã kéo về {p0} tệp{p1}.', { p0: (r.count), p1: (r.backedUp ? tr(', sao lưu {p0} tệp cũ', { p0: (r.backedUp) }) : '') }), 'ok');
         for (const t of tabs) if (t.path && !isDirty(t)) { try { const txt = await api.fs.read(t.path); if (txt !== t.model.getValue()) { t.model.setValue(txt); t.saved = t.model.getAlternativeVersionId(); } } catch { /* bỏ */ } }
         renderTabs(); loadTree();
       }
-    } catch (e) { toast(`Kéo về lỗi: ${e.message || e}`, 'err'); }
+    } catch (e) { toast(tr('Kéo về lỗi: {p0}', { p0: (errMsg(e)) }), 'err'); }
     b.classList.remove('busy');
   }
   async function logout() {
     await api.gh.logout();
     S.lastSync = null; api.settings.set({ lastSync: null });
     await refreshAccount();
-    toast('Đã đăng xuất.');
+    toast(tr('Đã đăng xuất.'));
   }
   function accountMenu(e) {
     if (!ghUser) { login(); return; }
@@ -694,22 +700,22 @@
     showMenu(r.right - 240, r.bottom + 6, [
       { html: `<div class="ctx-head">${ghUser.avatar ? `<img src="${esc(ghUser.avatar)}" alt="">` : ''}<div><b>${esc(ghUser.name)}</b><small>@${esc(ghUser.login)}</small></div></div>` },
       'sep',
-      { label: 'Đẩy code lên GitHub', icon: 'cloudUp', action: syncPush },
-      { label: 'Kéo code về máy', icon: 'cloudDown', action: syncPull },
-      { label: 'Mở trang GitHub của bạn', icon: 'link', action: () => api.app.openExternal(ghUser.url) },
+      { label: tr('Đẩy code lên GitHub'), icon: 'cloudUp', action: syncPush },
+      { label: tr('Kéo code về máy'), icon: 'cloudDown', action: syncPull },
+      { label: tr('Mở trang GitHub của bạn'), icon: 'link', action: () => api.app.openExternal(ghUser.url) },
       'sep',
-      { label: 'Đăng xuất', icon: 'logout', danger: true, action: logout },
+      { label: tr('Đăng xuất'), icon: 'logout', danger: true, action: logout },
     ], 240);
   }
 
   // ================= Cập nhật =================
   function onUpdateEvent(type, data = {}) {
     if (type === 'checking') upd = { state: 'checking' };
-    else if (type === 'none') { if (upd.manual) toast('Bạn đang dùng bản mới nhất.', 'ok'); upd = { state: 'none' }; }
-    else if (type === 'available') { upd = { state: 'available', version: data.version }; toast(`Có bản mới ${data.version}! Mở Cài đặt hoặc bấm ở thanh dưới để cập nhật.`, 'info', 6000); }
+    else if (type === 'none') { if (upd.manual) toast(tr('Bạn đang dùng bản mới nhất.'), 'ok'); upd = { state: 'none' }; }
+    else if (type === 'available') { upd = { state: 'available', version: data.version }; toast(tr('Có bản mới {p0}! Mở Cài đặt hoặc bấm ở thanh dưới để cập nhật.', { p0: (data.version) }), 'info', 6000); }
     else if (type === 'progress') upd = { state: 'downloading', version: upd.version, percent: data.percent };
     else if (type === 'downloaded') upd = { state: 'downloaded', version: data.version };
-    else if (type === 'error') { if (upd.manual || upd.state === 'downloading') toast(`Lỗi cập nhật: ${data.message}`, 'err'); upd = { state: 'error', message: data.message }; }
+    else if (type === 'error') { if (upd.manual || upd.state === 'downloading') toast(tr('Lỗi cập nhật: {p0}', { p0: (data.message) }), 'err'); upd = { state: 'error', message: data.message }; }
     renderUpdate();
   }
   async function checkUpdate() {
@@ -718,12 +724,12 @@
     try {
       const r = await api.update.check();
       if (r && r.dev) { upd = { state: 'dev' }; renderUpdate(); }
-    } catch (e) { upd = { state: 'error', message: String(e.message || e) }; renderUpdate(); }
+    } catch (e) { upd = { state: 'error', message: String(errMsg(e)) }; renderUpdate(); }
   }
   function renderUpdate() {
     const sb = $('#sbUpdate');
     sb.classList.toggle('hot', ['available', 'downloaded'].includes(upd.state));
-    sb.textContent = upd.state === 'available' ? `⬆ Có bản ${upd.version}` : upd.state === 'downloading' ? `Đang tải bản mới ${Math.round(upd.percent || 0)}%` : upd.state === 'downloaded' ? '↻ Khởi động lại để cập nhật' : '';
+    sb.textContent = upd.state === 'available' ? tr('⬆ Có bản {p0}', { p0: (upd.version) }) : upd.state === 'downloading' ? tr('Đang tải bản mới {p0}%', { p0: (Math.round(upd.percent || 0)) }) : upd.state === 'downloaded' ? tr('↻ Khởi động lại để cập nhật') : '';
     sb.hidden = !sb.textContent;
     const g = $('#btnSettings');
     g.querySelector('.dot')?.remove();
@@ -733,17 +739,17 @@
   }
   function updBoxHtml() {
     const map = {
-      idle: ['Kiểm tra xem có bản mới không.', 'Kiểm tra cập nhật', 'check'],
-      checking: ['Đang kiểm tra…', null],
-      none: ['Bạn đang dùng bản mới nhất.', 'Kiểm tra lại', 'check'],
-      available: [`Có bản mới ${upd.version}.`, 'Tải về', 'download'],
-      downloading: [`Đang tải ${Math.round(upd.percent || 0)}%…`, null],
-      downloaded: [`Đã tải xong bản ${upd.version}.`, 'Khởi động lại & cập nhật', 'install'],
-      error: [`Không kiểm tra được: ${upd.message || ''}`, 'Thử lại', 'check'],
-      dev: ['Cập nhật tự động chỉ chạy ở bản đã cài đặt (.exe).', null],
+      idle: [tr('Kiểm tra xem có bản mới không.'), tr('Kiểm tra cập nhật'), 'check'],
+      checking: [tr('Đang kiểm tra…'), null],
+      none: [tr('Bạn đang dùng bản mới nhất.'), tr('Kiểm tra lại'), 'check'],
+      available: [tr('Có bản mới {p0}.', { p0: (upd.version) }), tr('Tải về'), 'download'],
+      downloading: [tr('Đang tải {p0}%…', { p0: (Math.round(upd.percent || 0)) }), null],
+      downloaded: [tr('Đã tải xong bản {p0}.', { p0: (upd.version) }), tr('Khởi động lại & cập nhật'), 'install'],
+      error: [tr('Không kiểm tra được: {p0}', { p0: (upd.message || '') }), tr('Thử lại'), 'check'],
+      dev: [tr('Cập nhật tự động chỉ chạy ở bản đã cài đặt (.exe).'), null],
     };
     const [msg, label, act] = map[upd.state] || map.idle;
-    return `<div class="grow"><b>Phiên bản ${esc(INFO.version)}</b><small>${esc(msg)}</small>${upd.state === 'downloading' ? `<div class="bar"><i style="width:${Math.round(upd.percent || 0)}%"></i></div>` : ''}</div>${label ? `<button class="btn ${act !== 'check' ? 'primary' : ''}" data-upd="${act}" style="margin:0">${esc(label)}</button>` : '<span class="spinner"></span>'}`;
+    return tr('<div class="grow"><b>Phiên bản {p0}</b><small>{p1}</small>{p2}</div>{p3}', { p0: (esc(INFO.version)), p1: (esc(msg)), p2: (upd.state === 'downloading' ? `<div class="bar"><i style="width:${Math.round(upd.percent || 0)}%"></i></div>` : ''), p3: (label ? `<button class="btn ${act !== 'check' ? 'primary' : ''}" data-upd="${act}" style="margin:0">${esc(label)}</button>` : '<span class="spinner"></span>') });
   }
   function updAction(act) {
     if (act === 'check') checkUpdate();
@@ -802,9 +808,24 @@
     api.settings.set(patch);
     if (themeChanged) api.app.setTheme(S.theme);
     applyAll();
+    if ('language' in patch) applyLanguage();
+  }
+  // Đổi ngôn ngữ ngay, không cần khởi động lại
+  function applyLanguage() {
+    I18N.lang = S.language;
+    I18N.applyStatic();
+    renderTabs(); renderTree(); renderSync(); renderUpdate();
+    if (!$('#welcome').hidden || !tabs.length) showWelcome();
+    refreshAccount();
+    api.app.pythonVersion().then(showPython);
+    setRunning(!!currentRun);
+    if (trace) showStep(trace.idx); else resetTrace();
+    const pos = editor && editor.getPosition();
+    if (pos) $('#sbPos').textContent = tr('Dòng {p0}, Cột {p1}', { p0: pos.lineNumber, p1: pos.column });
   }
   function zoom(d) { applySettings({ fontSize: d === 0 ? 15 : Math.max(10, Math.min(32, S.fontSize + d)) }); }
 
+  /*i18n-off*/
   const SHORTCUTS = [
     ['Chạy chương trình', 'F5'], ['Dừng chương trình', 'Shift+F5'], ['Chạy từng dòng / bước tiếp', 'F10'], ['Bước trước', 'Shift+F10'],
     ['Mở nhanh tệp theo tên', 'Ctrl+P'], ['Tệp mới', 'Ctrl+N'], ['Mở tệp', 'Ctrl+O'], ['Lưu', 'Ctrl+S'], ['Lưu thành', 'Ctrl+Shift+S'],
@@ -814,11 +835,12 @@
     ['Phóng to / thu nhỏ chữ code', 'Ctrl+= / Ctrl+-'], ['Cỡ chữ mặc định', 'Ctrl+0'], ['Đổi tên tệp (trong cây thư mục)', 'F2'],
     ['Xóa tệp (trong cây thư mục)', 'Delete'], ['Cài đặt', 'Ctrl+,'],
   ];
+  /*i18n-on*/
 
   const seg = (key, opts) => `<div class="seg">${opts.map(([v, l]) => `<button data-set="${key}" data-val="${esc(JSON.stringify(v))}" class="${S[key] === v ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
   const sw = (key, disabled = false) => `<button class="switch ${S[key] && !disabled ? 'on' : ''}" data-tog="${key}" ${disabled ? 'disabled' : ''} role="switch" aria-checked="${!!S[key]}"></button>`;
   const row = (title, desc, control, extra = '') => `<div class="set-row ${extra}"><div><b>${title}</b><small>${desc}</small></div>${control}</div>`;
-  const stepper = (key, unit = '') => `<div class="num"><button class="ic" data-step="${key}" data-d="-1" aria-label="Giảm">−</button><span>${S[key]}${unit}</span><button class="ic" data-step="${key}" data-d="1" aria-label="Tăng">+</button></div>`;
+  const stepper = (key, unit = '') => tr('<div class="num"><button class="ic" data-step="{p0}" data-d="-1" aria-label="Giảm">−</button><span>{p1}{p2}</span><button class="ic" data-step="{p3}" data-d="1" aria-label="Tăng">+</button></div>', { p0: (key), p1: (S[key]), p2: (unit), p3: (key) });
   const STEP = { fontSize: [1, 10, 32], termFontSize: [1, 10, 26] };
 
   function settingsSections() {
@@ -826,47 +848,48 @@
     const fonts = getFonts();
     const curFont = fonts.includes(S.fontFamily) ? S.fontFamily : fonts[0];
     const ligOk = LIGATURE_FONTS.has(curFont);
-    const rmNote = rm ? '<span class="note">Đang tắt vì “Giảm chuyển động” đang bật.</span>' : '';
+    const rmNote = rm ? tr('<span class="note">Đang tắt vì “Giảm chuyển động” đang bật.</span>') : '';
     return [
-      ['look', 'Giao diện', [
-        row('Chủ đề', 'Màu nền của toàn bộ app và khung code.', seg('theme', [['dark', 'Tối'], ['light', 'Sáng']])),
-        row('Cỡ giao diện', 'Phóng to menu, nút, thanh bên. Hữu ích khi màn hình độ phân giải cao làm chữ quá nhỏ.', seg('uiZoom', [[90, '90%'], [100, '100%'], [110, '110%'], [125, '125%'], [150, '150%']])),
+      ['look', tr('Giao diện'), [
+        row(tr('Ngôn ngữ'), tr('Ngôn ngữ của giao diện app.'), seg('language', [['en', 'English'], ['vi', 'Tiếng Việt']])),
+        row(tr('Chủ đề'), tr('Màu nền của toàn bộ app và khung code.'), seg('theme', [['dark', tr('Tối')], ['light', tr('Sáng')]])),
+        row(tr('Cỡ giao diện'), tr('Phóng to menu, nút, thanh bên. Hữu ích khi màn hình độ phân giải cao làm chữ quá nhỏ.'), seg('uiZoom', [[90, '90%'], [100, '100%'], [110, '110%'], [125, '125%'], [150, '150%']])),
       ]],
-      ['font', 'Chữ trong khung code', [
-        row('Font chữ', 'Chỉ liệt kê các font có trên máy bạn.', `<select class="sel" data-select="fontFamily">${fonts.map((f) => `<option ${f === curFont ? 'selected' : ''} style="font-family:'${esc(f)}'">${esc(f)}</option>`).join('')}</select>`),
-        row('Cỡ chữ', 'Chỉ đổi chữ trong khung code. Ctrl+= và Ctrl+- cũng được.', stepper('fontSize')),
-        row('Khoảng cách dòng', 'Dòng thoáng hơn thì dễ đọc hơn, gọn hơn thì thấy được nhiều code hơn.', seg('lineHeight', [[1.35, 'Gọn'], [1.55, 'Vừa'], [1.8, 'Thoáng']])),
-        row('Ghép ký tự (ligature)', ligOk ? 'Hiện != thành ≠, -> thành →. Đẹp nhưng dễ nhầm khi đang học Python nên mặc định tắt.' : `Font ${esc(curFont)} không hỗ trợ ghép ký tự. Chọn Cascadia Code, JetBrains Mono hoặc Fira Code để dùng.`, sw('ligatures', !ligOk)),
-        row('Hiện dấu cách và tab', 'Hiện dấu chấm mờ cho mỗi dấu cách, mũi tên cho tab. Giúp tìm lỗi IndentationError do thụt lề lệch.', sw('showWhitespace')),
-        row('Xuống dòng tự động', 'Dòng dài tự gập theo bề rộng khung thay vì phải cuộn ngang.', sw('wordWrap')),
-        row('Minimap', 'Bản đồ thu nhỏ bên phải để nhảy nhanh trong tệp dài.', sw('minimap')),
+      ['font', tr('Chữ trong khung code'), [
+        row(tr('Font chữ'), tr('Chỉ liệt kê các font có trên máy bạn.'), `<select class="sel" data-select="fontFamily">${fonts.map((f) => `<option ${f === curFont ? 'selected' : ''} style="font-family:'${esc(f)}'">${esc(f)}</option>`).join('')}</select>`),
+        row(tr('Cỡ chữ'), tr('Chỉ đổi chữ trong khung code. Ctrl+= và Ctrl+- cũng được.'), stepper('fontSize')),
+        row(tr('Khoảng cách dòng'), tr('Dòng thoáng hơn thì dễ đọc hơn, gọn hơn thì thấy được nhiều code hơn.'), seg('lineHeight', [[1.35, tr('Gọn')], [1.55, tr('Vừa')], [1.8, tr('Thoáng')]])),
+        row(tr('Ghép ký tự (ligature)'), ligOk ? tr('Hiện != thành ≠, -> thành →. Đẹp nhưng dễ nhầm khi đang học Python nên mặc định tắt.') : tr('Font {p0} không hỗ trợ ghép ký tự. Chọn Cascadia Code, JetBrains Mono hoặc Fira Code để dùng.', { p0: (esc(curFont)) }), sw('ligatures', !ligOk)),
+        row(tr('Hiện dấu cách và tab'), tr('Hiện dấu chấm mờ cho mỗi dấu cách, mũi tên cho tab. Giúp tìm lỗi IndentationError do thụt lề lệch.'), sw('showWhitespace')),
+        row(tr('Xuống dòng tự động'), tr('Dòng dài tự gập theo bề rộng khung thay vì phải cuộn ngang.'), sw('wordWrap')),
+        row('Minimap', tr('Bản đồ thu nhỏ bên phải để nhảy nhanh trong tệp dài.'), sw('minimap')),
       ]],
-      ['motion', 'Chuyển động', [
-        row('Giảm chuyển động', 'Tắt mọi hiệu ứng trượt, cuộn mượt, nhấp nháy và hoạt ảnh. “Theo Windows” dùng tùy chọn “Animation effects” của Windows.', seg('reduceMotion', [['system', 'Theo Windows'], ['on', 'Bật'], ['off', 'Tắt']])),
-        row('Con trỏ trượt mượt', `Con trỏ lướt tới vị trí mới thay vì nhảy ngay. ${rmNote}`, sw('caretAnimation', rm), rm ? 'dim' : ''),
-        row('Cuộn mượt', `Cuộn có quán tính thay vì nhảy từng nấc. ${rmNote}`, sw('smoothScrolling', rm), rm ? 'dim' : ''),
-        row('Con trỏ nhấp nháy', `Kiểu nhấp nháy của con trỏ gõ chữ. ${rmNote}`, rm ? '<span class="note">Đứng yên</span>' : seg('cursorBlinking', [['smooth', 'Mờ dần'], ['blink', 'Nhấp nháy'], ['solid', 'Đứng yên']]), rm ? 'dim' : ''),
+      ['motion', tr('Chuyển động'), [
+        row(tr('Giảm chuyển động'), tr('Tắt mọi hiệu ứng trượt, cuộn mượt, nhấp nháy và hoạt ảnh. “Theo Windows” dùng tùy chọn “Animation effects” của Windows.'), seg('reduceMotion', [['system', 'Theo Windows'], ['on', tr('Bật')], ['off', tr('Tắt')]])),
+        row(tr('Con trỏ trượt mượt'), tr('Con trỏ lướt tới vị trí mới thay vì nhảy ngay. {p0}', { p0: (rmNote) }), sw('caretAnimation', rm), rm ? 'dim' : ''),
+        row(tr('Cuộn mượt'), tr('Cuộn có quán tính thay vì nhảy từng nấc. {p0}', { p0: (rmNote) }), sw('smoothScrolling', rm), rm ? 'dim' : ''),
+        row(tr('Con trỏ nhấp nháy'), tr('Kiểu nhấp nháy của con trỏ gõ chữ. {p0}', { p0: (rmNote) }), rm ? tr('<span class="note">Đứng yên</span>') : seg('cursorBlinking', [['smooth', tr('Mờ dần')], ['blink', tr('Nhấp nháy')], ['solid', tr('Đứng yên')]]), rm ? 'dim' : ''),
       ]],
-      ['typing', 'Gợi ý và gõ code', [
-        row('Tự hiện gợi ý khi gõ', 'Tắt nếu thấy khung gợi ý làm phiền. Vẫn mở được bằng Ctrl+Space.', sw('quickSuggestions')),
-        row('Enter để chọn gợi ý', 'Tắt nếu hay bị chọn nhầm khi chỉ muốn xuống dòng. Khi tắt, dùng Tab để chọn gợi ý.', sw('acceptOnEnter')),
-        row('Tự đóng ngoặc và dấu nháy', 'Gõ ( thì tự thêm ). Tắt nếu bạn quen tự gõ đủ.', sw('autoClose')),
+      ['typing', tr('Gợi ý và gõ code'), [
+        row(tr('Tự hiện gợi ý khi gõ'), tr('Tắt nếu thấy khung gợi ý làm phiền. Vẫn mở được bằng Ctrl+Space.'), sw('quickSuggestions')),
+        row(tr('Enter để chọn gợi ý'), tr('Tắt nếu hay bị chọn nhầm khi chỉ muốn xuống dòng. Khi tắt, dùng Tab để chọn gợi ý.'), sw('acceptOnEnter')),
+        row(tr('Tự đóng ngoặc và dấu nháy'), tr('Gõ ( thì tự thêm ). Tắt nếu bạn quen tự gõ đủ.'), sw('autoClose')),
       ]],
-      ['run', 'Chạy code', [
-        row('Xóa terminal mỗi lần chạy', 'Tắt nếu muốn giữ kết quả các lần chạy trước để so sánh.', sw('clearOnRun')),
-        row('Cỡ chữ terminal', 'Cỡ chữ của kết quả chạy và ô nhập input.', stepper('termFontSize')),
+      ['run', tr('Chạy code'), [
+        row(tr('Xóa terminal mỗi lần chạy'), tr('Tắt nếu muốn giữ kết quả các lần chạy trước để so sánh.'), sw('clearOnRun')),
+        row(tr('Cỡ chữ terminal'), tr('Cỡ chữ của kết quả chạy và ô nhập input.'), stepper('termFontSize')),
       ]],
-      ['files', 'Tệp', [
-        row('Tự động lưu', 'Lưu sau khi ngừng gõ khoảng 1 giây. Tệp chưa đặt tên vẫn được giữ lại khi đóng app.', sw('autoSave')),
-        row('Thư mục làm việc', esc(S.workspace), '<button class="btn" data-act="ws" style="margin:0">Đổi…</button>'),
+      ['files', tr('Tệp và thư mục'), [
+        row(tr('Tự động lưu'), tr('Lưu sau khi ngừng gõ khoảng 1 giây. Tệp chưa đặt tên vẫn được giữ lại khi đóng app.'), sw('autoSave')),
+        row(tr('Thư mục làm việc'), esc(S.workspace), tr('<button class="btn" data-act="ws" style="margin:0">Đổi…</button>')),
       ]],
-      ['account', 'Tài khoản GitHub', [
+      ['account', tr('Tài khoản GitHub'), [
         ghUser
-          ? row(`Đã đăng nhập: ${esc(ghUser.name)}`, `@${esc(ghUser.login)} · Đồng bộ lưu các tệp .py, .txt, .md, .json, .csv của thư mục làm việc vào một Gist bí mật.`, '<button class="btn" data-act="logout" style="margin:0">Đăng xuất</button>')
-          : row('Chưa đăng nhập', 'Đăng nhập để đồng bộ code giữa các máy qua một Gist bí mật trên tài khoản của bạn.', '<button class="btn primary" data-act="login" style="margin:0">Đăng nhập GitHub</button>'),
+          ? row(tr('Đã đăng nhập: {p0}', { p0: (esc(ghUser.name)) }), tr('@{p0} · Đồng bộ lưu các tệp .py, .txt, .md, .json, .csv của thư mục làm việc vào một Gist bí mật.', { p0: (esc(ghUser.login)) }), tr('<button class="btn" data-act="logout" style="margin:0">Đăng xuất</button>'))
+          : row(tr('Chưa đăng nhập'), tr('Đăng nhập để đồng bộ code giữa các máy qua một Gist bí mật trên tài khoản của bạn.'), tr('<button class="btn primary" data-act="login" style="margin:0">Đăng nhập GitHub</button>')),
       ]],
-      ['update', 'Cập nhật', [`<div class="upd-box" id="updBox">${updBoxHtml()}</div>`]],
-      ['keys', 'Phím tắt', [`<table class="keys">${SHORTCUTS.map(([a, k]) => `<tr><td>${esc(a)}</td><td><kbd>${esc(k)}</kbd></td></tr>`).join('')}</table>`]],
+      ['update', tr('Cập nhật'), [`<div class="upd-box" id="updBox">${updBoxHtml()}</div>`]],
+      ['keys', tr('Phím tắt'), [`<table class="keys">${SHORTCUTS.map(([a, k]) => `<tr><td>${esc(tr(a))}</td><td><kbd>${esc(k)}</kbd></td></tr>`).join('')}</table>`]],
     ];
   }
 
@@ -880,18 +903,18 @@
     };
     const first = render();
     modal({
-      title: 'Cài đặt', cls: 'settings',
+      title: tr('Cài đặt'), cls: 'settings',
       html: `<div class="set-wrap"><nav class="set-nav">${first.nav}</nav><div class="set-body" id="setBody">${first.body}<p class="set-foot">Py-num IDE ${esc(INFO.version)} · <a href="#" data-act="repo">github.com/cnumtaken/py-num-ide</a></p></div></div>`,
-      buttons: [{ label: 'Khôi phục mặc định', value: 'reset', kind: 'ghost', keep: true }, { label: 'Xong', value: 'ok', kind: 'primary' }],
+      buttons: [{ label: tr('Khôi phục mặc định'), value: 'reset', kind: 'ghost', keep: true }, { label: tr('Xong'), value: 'ok', kind: 'primary' }],
       onButton: async (v) => {
         if (v !== 'reset') return;
-        const ok = await modal({ title: 'Khôi phục cài đặt mặc định?', text: 'Giao diện, chữ, chuyển động, gợi ý và chạy code sẽ về như lúc mới cài. Thư mục làm việc, tài khoản và các tab đang mở được giữ nguyên.', buttons: [{ label: 'Hủy', value: null, kind: 'ghost' }, { label: 'Khôi phục', value: 'ok', kind: 'danger' }] });
+        const ok = await modal({ title: tr('Khôi phục cài đặt mặc định?'), text: tr('Giao diện, chữ, chuyển động, gợi ý và chạy code sẽ về như lúc mới cài. Thư mục làm việc, tài khoản và các tab đang mở được giữ nguyên.'), buttons: [{ label: tr('Hủy'), value: null, kind: 'ghost' }, { label: tr('Khôi phục'), value: 'ok', kind: 'danger' }] });
         if (!ok) return;
         const d = await api.settings.defaults();
-        const keep = new Set(['workspace', 'openTabs', 'activeTab', 'recent', 'gistId', 'lastSync', 'panelHeight', 'sidebarWidth']);
+        const keep = new Set(['language', 'workspace', 'openTabs', 'activeTab', 'recent', 'gistId', 'lastSync', 'panelHeight', 'sidebarWidth']);
         applySettings(Object.fromEntries(Object.entries(d).filter(([k]) => !keep.has(k))));
         rerender();
-        toast('Đã khôi phục cài đặt mặc định.', 'ok');
+        toast(tr('Đã khôi phục cài đặt mặc định.'), 'ok');
       },
       onMount: (el) => {
         const body = $('#setBody', el);
@@ -906,6 +929,9 @@
           const r = render();
           const foot = body.querySelector('.set-foot').outerHTML;
           body.innerHTML = r.body + foot;
+          $('.set-nav', el).innerHTML = r.nav;
+          $('h3', el).textContent = tr('Cài đặt');
+          const bs = $$('.actions .btn', el); bs[0].textContent = tr('Khôi phục mặc định'); bs[1].textContent = tr('Xong');
           body.scrollTop = st;
           markNav();
         };
@@ -1006,7 +1032,7 @@
     if (dirty.length) {
       if (S.autoSave) { for (const t of dirty) await saveTab(t, false, true); }
       else {
-        const r = await modal({ title: `Có ${dirty.length} tệp chưa lưu`, text: dirty.map((t) => t.name).join(', '), buttons: [{ label: 'Hủy', value: null, kind: 'ghost' }, { label: 'Không lưu', value: 'discard' }, { label: 'Lưu tất cả', value: 'save', kind: 'primary' }] });
+        const r = await modal({ title: tr('Có {p0} tệp chưa lưu', { p0: (dirty.length) }), text: dirty.map((t) => t.name).join(', '), buttons: [{ label: tr('Hủy'), value: null, kind: 'ghost' }, { label: tr('Không lưu'), value: 'discard' }, { label: tr('Lưu tất cả'), value: 'save', kind: 'primary' }] });
         if (!r) return;
         if (r === 'save') for (const t of dirty) if (!(await saveTab(t, false, true))) return;
       }
@@ -1121,18 +1147,18 @@
       api.settings.set({ recent: S.recent });
       treeOpen.add(dir);
       renderTabs(); await loadTree(); persistSession();
-      toast(`Đã chuyển “${basename(src)}” vào ${dir === S.workspace ? 'thư mục gốc' : `“${basename(dir)}”`}.`, 'ok', 2200);
-    } catch (err) { toast(err.message || String(err), 'err'); }
+      toast(tr('Đã chuyển “{p0}” vào {p1}.', { p0: (basename(src)), p1: (dir === S.workspace ? tr('thư mục gốc') : `“${basename(dir)}”`) }), 'ok', 2200);
+    } catch (err) { toast(errMsg(err), 'err'); }
   }
   async function copyIn(paths, dir) {
     try {
       const out = await api.fs.copyInto(paths, dir);
       treeOpen.add(dir);
       await loadTree();
-      toast(`Đã chép ${out.length} mục vào ${dir === S.workspace ? 'thư mục làm việc' : `“${basename(dir)}”`}.`, 'ok', 2400);
+      toast(tr('Đã chép {p0} mục vào {p1}.', { p0: (out.length), p1: (dir === S.workspace ? tr('thư mục làm việc') : `“${basename(dir)}”`) }), 'ok', 2400);
       const one = out.length === 1 && findNode(out[0]);
       if (one && !one.dir) openFile(out[0]);
-    } catch (err) { toast(`Không chép được: ${err.message || err}`, 'err'); }
+    } catch (err) { toast(tr('Không chép được: {p0}', { p0: (errMsg(err)) }), 'err'); }
   }
 
   // Thả vào khung code: mở tệp (từ cây thư mục hoặc từ Explorer)
@@ -1150,7 +1176,7 @@
       if (!accepts(e)) return;
       e.preventDefault(); e.stopPropagation();
       wrap.classList.remove('drop-open');
-      if (dragPath) { const n = findNode(dragPath); if (n && !n.dir) openFile(dragPath); else if (n) toast('Đây là thư mục. Kéo tệp vào để mở.'); return; }
+      if (dragPath) { const n = findNode(dragPath); if (n && !n.dir) openFile(dragPath); else if (n) toast(tr('Đây là thư mục. Kéo tệp vào để mở.')); return; }
       for (const f of e.dataTransfer.files) { const p = api.app.pathForFile(f); if (p) await openFile(p); }
     });
     // Ngoài vùng hỗ trợ: chặn trình duyệt tự mở tệp
@@ -1187,7 +1213,7 @@
     const openUntitled = tabs.filter((t) => !t.path);
     const ov = document.createElement('div');
     ov.className = 'overlay palette-ov';
-    ov.innerHTML = '<div class="palette"><input type="text" spellcheck="false" placeholder="Gõ tên tệp để mở… (↑ ↓ chọn, Enter mở)"><div class="pal-list"></div></div>';
+    ov.innerHTML = tr('<div class="palette"><input type="text" spellcheck="false" placeholder="Gõ tên tệp để mở… (↑ ↓ chọn, Enter mở)"><div class="pal-list"></div></div>');
     $('#modalRoot').appendChild(ov);
     const inp = $('input', ov), list = $('.pal-list', ov);
     let items = [], sel = 0;
@@ -1195,7 +1221,7 @@
     const render = () => {
       const q = inp.value.trim();
       const pool = [
-        ...openUntitled.map((t) => ({ tab: t, name: t.name, sub: 'Chưa lưu' })),
+        ...openUntitled.map((t) => ({ tab: t, name: t.name, sub: tr('Chưa lưu') })),
         ...files.map((p) => ({ path: p, name: basename(p), sub: dirname(rel(p)) === rel(p) ? '' : dirname(rel(p)) })),
       ];
       if (!q) {
@@ -1211,7 +1237,7 @@
       sel = Math.min(sel, Math.max(0, items.length - 1));
       list.innerHTML = items.length
         ? items.map((it, i) => `<div class="pal-item ${i === sel ? 'on' : ''}" data-i="${i}">${icon(langFor(it.name) === 'python' ? 'py' : 'file')}<span class="pal-name">${mark(it.name, it.hits)}</span><span class="pal-sub">${esc(it.sub || '')}</span></div>`).join('')
-        : `<div class="empty">${files.length ? 'Không có tệp nào khớp.' : 'Thư mục làm việc chưa có tệp nào.'}</div>`;
+        : `<div class="empty">${files.length ? tr('Không có tệp nào khớp.') : tr('Thư mục làm việc chưa có tệp nào.')}</div>`;
       list.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
     };
     const choose = (i) => { const it = items[i]; if (!it) return; close(); if (it.tab) activate(it.tab); else openFile(it.path); };
@@ -1236,14 +1262,14 @@
     const t = tabs.find((x) => x.id === el.dataset.id);
     const i = tabs.indexOf(t);
     showMenu(e.clientX, e.clientY, [
-      { label: 'Đóng', icon: 'close', kbd: 'Ctrl+W', action: () => closeTab(t) },
-      { label: 'Đóng các tab khác', icon: 'close', action: () => closeMany(tabs.filter((x) => x !== t)) },
-      { label: 'Đóng các tab bên phải', icon: 'close', action: () => closeMany(tabs.slice(i + 1)) },
+      { label: tr('Đóng'), icon: 'close', kbd: 'Ctrl+W', action: () => closeTab(t) },
+      { label: tr('Đóng các tab khác'), icon: 'close', action: () => closeMany(tabs.filter((x) => x !== t)) },
+      { label: tr('Đóng các tab bên phải'), icon: 'close', action: () => closeMany(tabs.slice(i + 1)) },
       'sep',
-      { label: 'Lưu', icon: 'save', kbd: 'Ctrl+S', action: () => saveTab(t) },
+      { label: tr('Lưu'), icon: 'save', kbd: 'Ctrl+S', action: () => saveTab(t) },
       ...(t.path ? [
-        { label: 'Hiện trong Explorer', icon: 'folderOpen', action: () => api.app.reveal(t.path) },
-        { label: 'Sao chép đường dẫn', icon: 'copy', action: () => api.app.copy(t.path) },
+        { label: tr('Hiện trong Explorer'), icon: 'folderOpen', action: () => api.app.reveal(t.path) },
+        { label: tr('Sao chép đường dẫn'), icon: 'copy', action: () => api.app.copy(t.path) },
       ] : []),
     ]);
   }
@@ -1292,16 +1318,16 @@
     $('#btnFileMenu').onclick = (e) => {
       const r = e.currentTarget.getBoundingClientRect();
       showMenu(r.left, r.bottom + 4, [
-        { label: 'Tệp mới', icon: 'filePlus', kbd: 'Ctrl+N', action: newUntitled },
-        { label: 'Mở tệp…', icon: 'file', kbd: 'Ctrl+O', action: openDialog },
-        { label: 'Mở thư mục…', icon: 'folderOpen', action: openFolder },
-        { label: 'Tìm tệp theo tên…', icon: 'search', kbd: 'Ctrl+P', action: quickOpen },
+        { label: tr('Tệp mới'), icon: 'filePlus', kbd: 'Ctrl+N', action: newUntitled },
+        { label: tr('Mở tệp…'), icon: 'file', kbd: 'Ctrl+O', action: openDialog },
+        { label: tr('Mở thư mục…'), icon: 'folderOpen', action: openFolder },
+        { label: tr('Tìm tệp theo tên…'), icon: 'search', kbd: 'Ctrl+P', action: quickOpen },
         'sep',
-        { label: 'Lưu', icon: 'save', kbd: 'Ctrl+S', action: () => active && saveTab(active) },
-        { label: 'Lưu thành…', icon: 'save', kbd: 'Ctrl+Shift+S', action: () => active && saveTab(active, true) },
+        { label: tr('Lưu'), icon: 'save', kbd: 'Ctrl+S', action: () => active && saveTab(active) },
+        { label: tr('Lưu thành…'), icon: 'save', kbd: 'Ctrl+Shift+S', action: () => active && saveTab(active, true) },
         'sep',
-        { label: 'Đóng tab', icon: 'close', kbd: 'Ctrl+W', action: () => active && closeTab(active) },
-        { label: 'Cài đặt', icon: 'gear', kbd: 'Ctrl+,', action: openSettings },
+        { label: tr('Đóng tab'), icon: 'close', kbd: 'Ctrl+W', action: () => active && closeTab(active) },
+        { label: tr('Cài đặt'), icon: 'gear', kbd: 'Ctrl+,', action: openSettings },
       ], 240);
     };
 
@@ -1328,19 +1354,19 @@
       e.preventDefault();
       const n = e.target.closest('.node');
       if (!n) {
-        showMenu(e.clientX, e.clientY, [{ label: 'Tệp mới', icon: 'filePlus', action: () => createFile(S.workspace) }, { label: 'Thư mục mới', icon: 'folderPlus', action: () => createFolder(S.workspace) }, { label: 'Mở trong Explorer', icon: 'folderOpen', action: () => api.app.reveal(S.workspace) }]);
+        showMenu(e.clientX, e.clientY, [{ label: tr('Tệp mới'), icon: 'filePlus', action: () => createFile(S.workspace) }, { label: tr('Thư mục mới'), icon: 'folderPlus', action: () => createFolder(S.workspace) }, { label: tr('Mở trong Explorer'), icon: 'folderOpen', action: () => api.app.reveal(S.workspace) }]);
         return;
       }
       const p = n.dataset.path, isDir = !!n.dataset.dir;
       selectedPath = p; renderTree();
       showMenu(e.clientX, e.clientY, [
-        ...(isDir ? [{ label: 'Tệp mới ở đây', icon: 'filePlus', action: () => createFile(p) }, { label: 'Thư mục mới ở đây', icon: 'folderPlus', action: () => createFolder(p) }] : [{ label: 'Mở', icon: 'file', action: () => openFile(p) }, { label: 'Chạy tệp này', icon: 'play', action: async () => { if (await openFile(p)) run(); } }]),
+        ...(isDir ? [{ label: tr('Tệp mới ở đây'), icon: 'filePlus', action: () => createFile(p) }, { label: tr('Thư mục mới ở đây'), icon: 'folderPlus', action: () => createFolder(p) }] : [{ label: tr('Mở'), icon: 'file', action: () => openFile(p) }, { label: tr('Chạy tệp này'), icon: 'play', action: async () => { if (await openFile(p)) run(); } }]),
         'sep',
-        { label: 'Đổi tên…', icon: 'file', action: () => renamePath(p) },
-        { label: 'Hiện trong Explorer', icon: 'folderOpen', action: () => api.app.reveal(p) },
-        { label: 'Sao chép đường dẫn', icon: 'copy', action: () => api.app.copy(p) },
+        { label: tr('Đổi tên…'), icon: 'file', action: () => renamePath(p) },
+        { label: tr('Hiện trong Explorer'), icon: 'folderOpen', action: () => api.app.reveal(p) },
+        { label: tr('Sao chép đường dẫn'), icon: 'copy', action: () => api.app.copy(p) },
         'sep',
-        { label: 'Xóa', icon: 'trash', danger: true, action: () => deletePath(p) },
+        { label: tr('Xóa'), icon: 'trash', danger: true, action: () => deletePath(p) },
       ]);
     });
 
