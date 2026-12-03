@@ -19,18 +19,16 @@
   let trace = null, traceDecor = [], errDecor = [];
   let ghUser = null;
   let upd = { state: 'idle' };
-  let lastPuzzle = -1;
   const join = (a, b) => a.replace(/[\\/]+$/, '') + SEP + b;
 
-  // ================= Khởi động =================
-  boot();
+  // ================= Khởi động (gọi ở cuối tệp) =================
   async function boot() {
     hydrateIcons();
     INFO = await api.app.info();
     S = await api.settings.get();
     SEP = INFO.platform === 'win32' ? '\\' : '/';
     document.body.classList.add(INFO.platform === 'win32' ? 'win' : INFO.platform === 'darwin' ? 'mac' : 'linux');
-    document.documentElement.dataset.theme = S.theme;
+    applyAll();
     document.documentElement.style.setProperty('--side', `${S.sidebarWidth}px`);
     document.documentElement.style.setProperty('--panel-h', `${S.panelHeight}px`);
     $('#sbVersion').textContent = `Py-num IDE ${INFO.version}`;
@@ -86,12 +84,11 @@
     });
     editor = monaco.editor.create($('#editor'), {
       model: null, theme: S.theme === 'light' ? 'pynum-light' : 'pynum-dark',
-      fontFamily: getComputedStyle(document.body).getPropertyValue('--mono'), fontSize: S.fontSize, fontLigatures: true,
-      minimap: { enabled: S.minimap }, wordWrap: S.wordWrap ? 'on' : 'off', automaticLayout: true,
-      tabSize: 4, insertSpaces: true, detectIndentation: false, scrollBeyondLastLine: false, smoothScrolling: true,
-      cursorBlinking: 'smooth', cursorSmoothCaretAnimation: 'on', renderLineHighlight: 'all', padding: { top: 10, bottom: 10 },
-      glyphMargin: true, bracketPairColorization: { enabled: true }, guides: { bracketPairs: 'active', indentation: true },
-      fixedOverflowWidgets: true, renderWhitespace: 'selection', mouseWheelZoom: true, suggest: { showWords: true },
+      automaticLayout: true, tabSize: 4, insertSpaces: true, detectIndentation: false, scrollBeyondLastLine: false,
+      renderLineHighlight: 'all', padding: { top: 10, bottom: 10 }, glyphMargin: true,
+      bracketPairColorization: { enabled: true }, guides: { bracketPairs: 'active', indentation: true },
+      fixedOverflowWidgets: true, mouseWheelZoom: true, wordBasedSuggestions: 'off', dropIntoEditor: { enabled: false },
+      ...editorOptions(),
     });
     editor.onDidChangeCursorPosition((e) => { $('#sbPos').textContent = `Dòng ${e.position.lineNumber}, Cột ${e.position.column}`; });
     registerCompletions();
@@ -99,19 +96,39 @@
 
   const KEYWORDS = ['False', 'None', 'True', 'and', 'as', 'assert', 'break', 'class', 'continue', 'def', 'del', 'elif', 'else', 'except', 'finally', 'for', 'from', 'global', 'if', 'import', 'in', 'is', 'lambda', 'nonlocal', 'not', 'or', 'pass', 'raise', 'return', 'try', 'while', 'with', 'yield'];
   const BUILTINS = ['print', 'input', 'len', 'range', 'int', 'float', 'str', 'bool', 'list', 'dict', 'set', 'tuple', 'sum', 'min', 'max', 'abs', 'round', 'sorted', 'reversed', 'enumerate', 'zip', 'map', 'filter', 'open', 'type', 'isinstance', 'bin', 'hex', 'oct', 'ord', 'chr', 'any', 'all', 'pow', 'divmod'];
+  // Mẫu code: nhãn ghi rõ sẽ chèn gì, gõ từ khóa (filter) là thấy. Chỉ gợi ý ở đầu câu lệnh.
   const SNIPPETS = [
-    ['for', 'for ${1:i} in range(${2:n}):\n\t${0:pass}', 'Vòng for với range'],
-    ['fori', 'for ${1:x} in ${2:a}:\n\t${0:pass}', 'Duyệt từng phần tử'],
-    ['while', 'while ${1:dieu_kien}:\n\t${0:pass}', 'Vòng while'],
-    ['if', 'if ${1:dieu_kien}:\n\t${0:pass}', 'Câu lệnh if'],
-    ['ifelse', 'if ${1:dieu_kien}:\n\t${2:pass}\nelse:\n\t${0:pass}', 'if … else'],
-    ['def', 'def ${1:ten_ham}(${2:x}):\n\t${0:return x}', 'Định nghĩa hàm'],
-    ['main', 'def main():\n\t${0:pass}\n\n\nif __name__ == "__main__":\n\tmain()', 'Hàm main'],
-    ['inputint', '${1:n} = int(input(${2:"Nhập n: "}))', 'Nhập số nguyên'],
-    ['inputlist', '${1:a} = list(map(int, input().split()))', 'Nhập dãy số trên một dòng'],
-    ['class', 'class ${1:TenLop}:\n\tdef __init__(self${2:, x}):\n\t\t${0:self.x = x}', 'Định nghĩa lớp'],
-    ['try', 'try:\n\t${1:pass}\nexcept ${2:Exception} as e:\n\t${0:print(e)}', 'Bắt lỗi'],
+    ['for', 'for i in range(…)', 'for ${1:i} in range(${2:n}):\n\t${0:pass}', 'Vòng lặp với range'],
+    ['for', 'for x in …', 'for ${1:x} in ${2:a}:\n\t${0:pass}', 'Duyệt từng phần tử'],
+    ['while', 'while …:', 'while ${1:dieu_kien}:\n\t${0:pass}', 'Vòng lặp while'],
+    ['if', 'if …:', 'if ${1:dieu_kien}:\n\t${0:pass}', 'Câu lệnh if'],
+    ['if', 'if … else …', 'if ${1:dieu_kien}:\n\t${2:pass}\nelse:\n\t${0:pass}', 'if kèm else'],
+    ['def', 'def ten_ham(…):', 'def ${1:ten_ham}(${2:x}):\n\t${0:return x}', 'Định nghĩa hàm'],
+    ['class', 'class TenLop:', 'class ${1:TenLop}:\n\tdef __init__(self${2:, x}):\n\t\t${0:self.x = x}', 'Định nghĩa lớp'],
+    ['try', 'try … except', 'try:\n\t${1:pass}\nexcept ${2:Exception} as e:\n\t${0:print(e)}', 'Bắt lỗi'],
+    ['main', 'if __name__ == "__main__"', 'def main():\n\t${0:pass}\n\n\nif __name__ == "__main__":\n\tmain()', 'Hàm main'],
+    ['int input', 'n = int(input())', '${1:n} = int(input(${2}))', 'Nhập một số nguyên'],
+    ['list map input', 'a = list(map(int, input().split()))', '${1:a} = list(map(int, input().split()))', 'Nhập dãy số trên một dòng'],
   ];
+  const KW_SET = new Set(KEYWORDS);
+  const BI_SET = new Set(BUILTINS);
+  function codeContext(before) {
+    let q = null, esc = false, brace = 0, fstr = false;
+    for (let i = 0; i < before.length; i++) {
+      const c = before[i];
+      if (q) {
+        if (esc) { esc = false; continue; }
+        if (c === '\\') { esc = true; continue; }
+        if (fstr && c === '{') { brace++; continue; }
+        if (fstr && c === '}' && brace > 0) { brace--; continue; }
+        if (c === q && brace === 0) { q = null; fstr = false; }
+        continue;
+      }
+      if (c === '#') return 'comment';
+      if (c === '"' || c === "'") { q = c; brace = 0; fstr = /[fF][rR]?$|[rR][fF]$/.test(before.slice(Math.max(0, i - 2), i)); }
+    }
+    return q && brace === 0 ? 'string' : 'code';
+  }
   function registerCompletions() {
     monaco.languages.registerCompletionItemProvider('python', {
       provideCompletionItems(model, position) {
@@ -119,11 +136,30 @@
         const range = { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: w.startColumn, endColumn: w.endColumn };
         const K = monaco.languages.CompletionItemKind;
         const Rule = monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet;
+        const line = model.getLineContent(position.lineNumber);
+        const before = line.slice(0, w.startColumn - 1);
+        const after = line.slice(w.endColumn - 1);
+        // Trong chuỗi hoặc chú thích thì không gợi ý (trừ phần {…} của f-string)
+        if (codeContext(before) !== 'code') return { suggestions: [] };
+        const atStatementStart = before.trim() === '';
+        const nextIsParen = after.startsWith('(');
+        // Tên do người dùng tự đặt trong tệp (biến, hàm)
+        const words = new Set();
+        const text = model.getValue();
+        const re = /[A-Za-z_\u00C0-\u1EF9][A-Za-z0-9_\u00C0-\u1EF9]*/g;
+        let m;
+        const cur = w.word;
+        while ((m = re.exec(text))) {
+          const t = m[0];
+          if (t.length > 1 && t !== cur && !KW_SET.has(t) && !BI_SET.has(t)) words.add(t);
+          if (words.size > 2000) break;
+        }
         return {
           suggestions: [
-            ...KEYWORDS.map((k) => ({ label: k, kind: K.Keyword, insertText: k, range })),
-            ...BUILTINS.map((b) => ({ label: b, kind: K.Function, insertText: `${b}($0)`, insertTextRules: Rule, range, detail: 'hàm có sẵn' })),
-            ...SNIPPETS.map(([l, t, d]) => ({ label: l, kind: K.Snippet, insertText: t, insertTextRules: Rule, range, detail: d, sortText: '0' + l })),
+            ...[...words].map((t) => ({ label: t, kind: K.Variable, insertText: t, range, sortText: `1${t}` })),
+            ...KEYWORDS.map((k) => ({ label: k, kind: K.Keyword, insertText: k, range, sortText: `2${k}` })),
+            ...BUILTINS.map((b) => ({ label: b, kind: K.Function, insertText: nextIsParen ? b : `${b}($0)`, insertTextRules: Rule, range, detail: 'hàm có sẵn', sortText: `2${b}` })),
+            ...(atStatementStart ? SNIPPETS.map(([f, l, t, d]) => ({ label: l, filterText: f, kind: K.Snippet, insertText: t, insertTextRules: Rule, range, detail: d, sortText: `3${f}` })) : []),
           ],
         };
       },
@@ -180,7 +216,7 @@
 
   function renderTabs() {
     const host = $('#tabs');
-    host.innerHTML = tabs.map((t) => `<div class="tab ${t === active ? 'active' : ''} ${isDirty(t) ? 'dirty' : ''}" data-id="${t.id}" title="${esc(t.path || 'Chưa lưu')}">${icon(langFor(t.name) === 'python' ? 'py' : 'file')}<span>${esc(t.name)}</span><span class="x" data-close="${t.id}">${icon('close')}</span></div>`).join('');
+    host.innerHTML = tabs.map((t) => `<div class="tab ${t === active ? 'active' : ''} ${isDirty(t) ? 'dirty' : ''}" draggable="true" data-id="${t.id}" title="${esc(t.path || 'Chưa lưu')}">${icon(langFor(t.name) === 'python' ? 'py' : 'file')}<span>${esc(t.name)}</span><span class="x" data-close="${t.id}">${icon('close')}</span></div>`).join('');
     if (!tabs.length) showWelcome();
   }
 
@@ -275,13 +311,14 @@
           <button class="wl-act" data-act="new">${icon('filePlus')}Tệp Python mới<kbd>Ctrl+N</kbd></button>
           <button class="wl-act" data-act="open">${icon('file')}Mở tệp…<kbd>Ctrl+O</kbd></button>
           <button class="wl-act" data-act="folder">${icon('folderOpen')}Mở thư mục…</button>
-          <button class="wl-act" data-act="puzzle">${icon('dice')}Câu đố luyện đề (đoán output)</button>
+          <button class="wl-act" data-act="quick">${icon('search')}Tìm tệp theo tên…<kbd>Ctrl+P</kbd></button>
         </div>
         <div><h2>Mở gần đây</h2>
           ${recent.length ? recent.map((p) => `<button class="wl-act" data-recent="${esc(p)}">${icon('py')}${esc(basename(p))}<span class="recent-path">${esc(dirname(p))}</span></button>`).join('') : '<div class="empty">Chưa có tệp nào.</div>'}
         </div>
         <div><h2>Phím tắt</h2>
-          ${[['Chạy', 'F5'], ['Dừng', 'Shift+F5'], ['Chạy từng dòng / bước tiếp', 'F10'], ['Bước trước', 'Shift+F10'], ['Lưu', 'Ctrl+S'], ['Ẩn/hiện terminal', 'Ctrl+`'], ['Ẩn/hiện thư mục', 'Ctrl+B'], ['Phóng to/thu nhỏ chữ', 'Ctrl+= / Ctrl+-']].map(([a, k]) => `<div class="kbd-row">${a}<kbd>${k}</kbd></div>`).join('')}
+          ${SHORTCUTS.slice(0, 7).map(([a, k]) => `<div class="kbd-row">${esc(a)}<kbd>${esc(k)}</kbd></div>`).join('')}
+          <button class="wl-act" data-act="keys">${icon('gear')}Xem tất cả phím tắt</button>
         </div>
       </div>`;
   }
@@ -300,10 +337,10 @@
         const pad = 6 + depth * 14;
         if (n.dir) {
           const open = treeOpen.has(n.path);
-          rows.push(`<div class="node ${open ? 'open' : ''}" data-path="${esc(n.path)}" data-dir="1" style="padding-left:${pad}px"><span class="tw">${icon('chevRight')}</span><span class="folder-ic">${icon(open ? 'folderOpen' : 'folder')}</span><span class="nm">${esc(n.name)}</span></div>`);
+          rows.push(`<div class="node ${open ? 'open' : ''} ${selectedPath === n.path ? 'active' : ''}" draggable="true" data-path="${esc(n.path)}" data-dir="1" style="padding-left:${pad}px"><span class="tw">${icon('chevRight')}</span><span class="folder-ic">${icon(open ? 'folderOpen' : 'folder')}</span><span class="nm">${esc(n.name)}</span></div>`);
           if (open) walk(n.children, depth + 1);
         } else {
-          rows.push(`<div class="node ${selectedPath && selectedPath.toLowerCase() === n.path.toLowerCase() ? 'active' : ''}" data-path="${esc(n.path)}" style="padding-left:${pad}px"><span class="tw"></span>${icon(langFor(n.name) === 'python' ? 'py' : 'file')}<span class="nm">${esc(n.name)}</span></div>`);
+          rows.push(`<div class="node ${selectedPath && selectedPath.toLowerCase() === n.path.toLowerCase() ? 'active' : ''}" draggable="true" data-path="${esc(n.path)}" style="padding-left:${pad}px"><span class="tw"></span>${icon(langFor(n.name) === 'python' ? 'py' : 'file')}<span class="nm">${esc(n.name)}</span></div>`);
         }
       }
     };
@@ -388,7 +425,8 @@
     if (!tab) { toast('Hãy mở hoặc tạo một tệp trước.'); return; }
     if (tab.path && isDirty(tab)) await saveTab(tab, false, true);
     openPanel('term');
-    termClear(); clearErr();
+    if (S.clearOnRun) termClear(); else if (term().childNodes.length) termWrite('\n');
+    clearErr();
     errAll = '';
     termSys(`▶ python ${tab.name}`);
     const r = await api.run.start({ code: tab.model.getValue(), filePath: tab.path });
@@ -488,7 +526,8 @@
     $('#stRange').value = i;
     let what = '';
     if (s.e === 'line') what = 'Sắp chạy dòng được tô vàng.';
-    else if (s.e === 'return') what = `${esc(s.f[0] ? s.f[0].name : '')} trả về <span class="ret">${esc(s.r)}</span>`;
+    else if (s.e === 'return' && s.f.length <= 1) what = 'Chạy hết chương trình.';
+    else if (s.e === 'return') what = `${esc(s.f[0].name)} trả về <span class="ret">${esc(s.r)}</span>`;
     else if (s.e === 'exception') what = `<span class="exc">Gặp lỗi: ${esc(s.x)}</span>`;
     let tail = '';
     if (i === steps.length - 1) {
@@ -555,18 +594,6 @@
     if (!guess && !perfect) html = '<div class="empty">Bạn chưa đoán gì. Gõ output vào ô bên trái rồi bấm lại nhé.</div>';
     $('#predResult').innerHTML = html;
   }
-  function puzzle() {
-    const P = window.PUZZLES;
-    let k; do { k = Math.floor(Math.random() * P.length); } while (P.length > 1 && k === lastPuzzle);
-    lastPuzzle = k;
-    const p = P[k];
-    newTab({ name: `cau_do_${k + 1}.py`, content: `# Câu đố: ${p.t}\n# Đoán output, gõ vào ô "Bạn đoán", rồi bấm "Chạy & so sánh". Đừng chạy trước nhé!\n\n${p.c}`, clean: true });
-    $('#predGuess').value = ''; $('#predIn').value = '';
-    $('#predResult').innerHTML = '<div class="empty">Đọc code, đoán output rồi bấm so sánh.</div>';
-    openPanel('predict');
-    setTimeout(() => $('#predGuess').focus(), 60);
-  }
-
   // ================= Bảng dưới & kéo giãn =================
   function openPanel(pane) {
     document.body.classList.remove('no-panel');
@@ -625,7 +652,7 @@
     res.then((v) => { if (v === null) api.gh.loginCancel(); });
     const r = await poll;
     if (closeFn) closeFn('done');
-    if (r.ok) { await refreshAccount(); toast(`Đã đăng nhập: ${r.user.name}`, 'ok'); }
+    if (r.ok) { await refreshAccount(); rerender(); toast(`Đã đăng nhập: ${r.user.name}`, 'ok'); }
     else if (!r.cancelled) toast(r.error || 'Đăng nhập thất bại.', 'err');
   }
   async function syncPush() {
@@ -655,6 +682,12 @@
     } catch (e) { toast(`Kéo về lỗi: ${e.message || e}`, 'err'); }
     b.classList.remove('busy');
   }
+  async function logout() {
+    await api.gh.logout();
+    S.lastSync = null; api.settings.set({ lastSync: null });
+    await refreshAccount();
+    toast('Đã đăng xuất.');
+  }
   function accountMenu(e) {
     if (!ghUser) { login(); return; }
     const r = e.currentTarget.getBoundingClientRect();
@@ -665,7 +698,7 @@
       { label: 'Kéo code về máy', icon: 'cloudDown', action: syncPull },
       { label: 'Mở trang GitHub của bạn', icon: 'link', action: () => api.app.openExternal(ghUser.url) },
       'sep',
-      { label: 'Đăng xuất', icon: 'logout', danger: true, action: async () => { await api.gh.logout(); S.lastSync = null; api.settings.set({ lastSync: null }); refreshAccount(); toast('Đã đăng xuất.'); } },
+      { label: 'Đăng xuất', icon: 'logout', danger: true, action: logout },
     ], 240);
   }
 
@@ -719,46 +752,188 @@
   }
 
   // ================= Cài đặt =================
-  function applySettings(patch) {
-    Object.assign(S, patch);
-    api.settings.set(patch);
-    if ('theme' in patch) {
-      document.documentElement.dataset.theme = S.theme;
-      if (monaco) monaco.editor.setTheme(S.theme === 'light' ? 'pynum-light' : 'pynum-dark');
-      api.app.setTheme(S.theme);
-    }
-    if (editor) editor.updateOptions({ fontSize: S.fontSize, wordWrap: S.wordWrap ? 'on' : 'off', minimap: { enabled: S.minimap } });
-  }
-  function zoom(d) { applySettings({ fontSize: d === 0 ? 15 : Math.max(10, Math.min(30, S.fontSize + d)) }); }
-  function openSettings() {
-    const body = () => `
-      <div class="set-row"><div><b>Giao diện</b><small>Màu nền của app và editor</small></div><div class="seg"><button data-theme-set="dark" class="${S.theme === 'dark' ? 'on' : ''}">Tối</button><button data-theme-set="light" class="${S.theme === 'light' ? 'on' : ''}">Sáng</button></div></div>
-      <div class="set-row"><div><b>Cỡ chữ code</b><small>Ctrl+= và Ctrl+- cũng được</small></div><div class="num"><button class="ic" data-font="-1">−</button><span>${S.fontSize}</span><button class="ic" data-font="1">+</button></div></div>
-      <div class="set-row"><div><b>Tự động lưu</b><small>Lưu sau khi ngừng gõ khoảng 1 giây</small></div><button class="switch ${S.autoSave ? 'on' : ''}" data-tog="autoSave"></button></div>
-      <div class="set-row"><div><b>Xuống dòng tự động</b><small>Dòng dài tự gập theo màn hình</small></div><button class="switch ${S.wordWrap ? 'on' : ''}" data-tog="wordWrap"></button></div>
-      <div class="set-row"><div><b>Minimap</b><small>Bản đồ code thu nhỏ bên phải</small></div><button class="switch ${S.minimap ? 'on' : ''}" data-tog="minimap"></button></div>
-      <div class="set-row"><div><b>Thư mục làm việc</b><small>${esc(S.workspace)}</small></div><button class="btn" data-ws style="margin:0">Đổi…</button></div>
-      <div class="upd-box" id="updBox">${updBoxHtml()}</div>
-      <p style="margin-top:12px;font-size:12px">Py-num IDE của C-num · <a href="#" data-repo style="color:var(--blue)">github.com/cnumtaken/py-num-ide</a></p>`;
-    modal({
-      title: 'Cài đặt', wide: true, html: `<div id="setBody">${body()}</div>`,
-      buttons: [{ label: 'Xong', value: 'ok', kind: 'primary' }],
-      onMount: (el) => {
-        el.addEventListener('click', (e) => {
-          const t = e.target.closest('button,a');
-          if (!t) return;
-          if (t.dataset.themeSet) applySettings({ theme: t.dataset.themeSet });
-          else if (t.dataset.font) zoom(Number(t.dataset.font));
-          else if (t.dataset.tog) applySettings({ [t.dataset.tog]: !S[t.dataset.tog] });
-          else if ('ws' in t.dataset) { openFolder().then(() => { $('#setBody').innerHTML = body(); }); return; }
-          else if (t.dataset.upd) { updAction(t.dataset.upd); return; }
-          else if ('repo' in t.dataset) { e.preventDefault(); api.app.openExternal('https://github.com/cnumtaken/py-num-ide'); return; }
-          else return;
-          $('#setBody').innerHTML = body();
-        });
-      },
+  const FONTS = ['Cascadia Code', 'Cascadia Mono', 'Consolas', 'JetBrains Mono', 'Fira Code', 'Source Code Pro', 'Courier New'];
+  const LIGATURE_FONTS = new Set(['Cascadia Code', 'JetBrains Mono', 'Fira Code']);
+  const fontStack = (f) => `'${f}', 'Cascadia Mono', Consolas, monospace`;
+  function fontAvailable(name) {
+    const ctx = document.createElement('canvas').getContext('2d');
+    const t = 'mmmmmmmmmmlli10OQ@#';
+    return ['monospace', 'serif'].some((fb) => {
+      ctx.font = `72px ${fb}`; const a = ctx.measureText(t).width;
+      ctx.font = `72px '${name}', ${fb}`; return ctx.measureText(t).width !== a;
     });
   }
+  let availableFonts = null;
+  const getFonts = () => (availableFonts ||= (FONTS.filter(fontAvailable).length ? FONTS.filter(fontAvailable) : ['Consolas']));
+  const osReduce = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const motionReduced = () => S.reduceMotion === 'on' || (S.reduceMotion === 'system' && osReduce.matches);
+  osReduce.addEventListener('change', () => applyAll());
+
+  function editorOptions() {
+    const rm = motionReduced();
+    const font = getFonts().includes(S.fontFamily) ? S.fontFamily : (getFonts()[0] || 'Consolas');
+    return {
+      fontFamily: fontStack(font), fontSize: S.fontSize, lineHeight: Math.round(S.fontSize * S.lineHeight),
+      fontLigatures: S.ligatures && LIGATURE_FONTS.has(font),
+      renderWhitespace: S.showWhitespace ? 'all' : 'selection',
+      wordWrap: S.wordWrap ? 'on' : 'off', minimap: { enabled: S.minimap },
+      cursorSmoothCaretAnimation: !rm && S.caretAnimation ? 'on' : 'off',
+      smoothScrolling: !rm && S.smoothScrolling,
+      cursorBlinking: rm ? 'solid' : S.cursorBlinking,
+      quickSuggestions: S.quickSuggestions ? { other: 'on', comments: 'off', strings: 'off' } : false,
+      suggestOnTriggerCharacters: S.quickSuggestions,
+      acceptSuggestionOnEnter: S.acceptOnEnter ? 'on' : 'off',
+      autoClosingBrackets: S.autoClose ? 'languageDefined' : 'never',
+      autoClosingQuotes: S.autoClose ? 'languageDefined' : 'never',
+    };
+  }
+  function applyAll() {
+    const root = document.documentElement;
+    root.dataset.theme = S.theme;
+    root.classList.toggle('reduce-motion', motionReduced());
+    root.style.setProperty('--term-size', `${S.termFontSize}px`);
+    api.app.setZoom(S.uiZoom / 100);
+    if (monaco) monaco.editor.setTheme(S.theme === 'light' ? 'pynum-light' : 'pynum-dark');
+    if (editor) { editor.updateOptions(editorOptions()); monaco.editor.remeasureFonts(); }
+  }
+  function applySettings(patch) {
+    const themeChanged = 'theme' in patch && patch.theme !== S.theme;
+    Object.assign(S, patch);
+    api.settings.set(patch);
+    if (themeChanged) api.app.setTheme(S.theme);
+    applyAll();
+  }
+  function zoom(d) { applySettings({ fontSize: d === 0 ? 15 : Math.max(10, Math.min(32, S.fontSize + d)) }); }
+
+  const SHORTCUTS = [
+    ['Chạy chương trình', 'F5'], ['Dừng chương trình', 'Shift+F5'], ['Chạy từng dòng / bước tiếp', 'F10'], ['Bước trước', 'Shift+F10'],
+    ['Mở nhanh tệp theo tên', 'Ctrl+P'], ['Tệp mới', 'Ctrl+N'], ['Mở tệp', 'Ctrl+O'], ['Lưu', 'Ctrl+S'], ['Lưu thành', 'Ctrl+Shift+S'],
+    ['Đóng tab', 'Ctrl+W'], ['Chuyển tab', 'Ctrl+Tab'], ['Tìm trong tệp', 'Ctrl+F'], ['Tìm và thay thế', 'Ctrl+H'],
+    ['Chú thích / bỏ chú thích dòng', 'Ctrl+/'], ['Nhân đôi dòng', 'Shift+Alt+↓'], ['Di chuyển dòng', 'Alt+↑ / Alt+↓'],
+    ['Thêm con trỏ', 'Alt+Click'], ['Ẩn/hiện terminal', 'Ctrl+`'], ['Ẩn/hiện thư mục', 'Ctrl+B'],
+    ['Phóng to / thu nhỏ chữ code', 'Ctrl+= / Ctrl+-'], ['Cỡ chữ mặc định', 'Ctrl+0'], ['Đổi tên tệp (trong cây thư mục)', 'F2'],
+    ['Xóa tệp (trong cây thư mục)', 'Delete'], ['Cài đặt', 'Ctrl+,'],
+  ];
+
+  const seg = (key, opts) => `<div class="seg">${opts.map(([v, l]) => `<button data-set="${key}" data-val="${esc(JSON.stringify(v))}" class="${S[key] === v ? 'on' : ''}">${esc(l)}</button>`).join('')}</div>`;
+  const sw = (key, disabled = false) => `<button class="switch ${S[key] && !disabled ? 'on' : ''}" data-tog="${key}" ${disabled ? 'disabled' : ''} role="switch" aria-checked="${!!S[key]}"></button>`;
+  const row = (title, desc, control, extra = '') => `<div class="set-row ${extra}"><div><b>${title}</b><small>${desc}</small></div>${control}</div>`;
+  const stepper = (key, unit = '') => `<div class="num"><button class="ic" data-step="${key}" data-d="-1" aria-label="Giảm">−</button><span>${S[key]}${unit}</span><button class="ic" data-step="${key}" data-d="1" aria-label="Tăng">+</button></div>`;
+  const STEP = { fontSize: [1, 10, 32], termFontSize: [1, 10, 26] };
+
+  function settingsSections() {
+    const rm = motionReduced();
+    const fonts = getFonts();
+    const curFont = fonts.includes(S.fontFamily) ? S.fontFamily : fonts[0];
+    const ligOk = LIGATURE_FONTS.has(curFont);
+    const rmNote = rm ? '<span class="note">Đang tắt vì “Giảm chuyển động” đang bật.</span>' : '';
+    return [
+      ['look', 'Giao diện', [
+        row('Chủ đề', 'Màu nền của toàn bộ app và khung code.', seg('theme', [['dark', 'Tối'], ['light', 'Sáng']])),
+        row('Cỡ giao diện', 'Phóng to menu, nút, thanh bên. Hữu ích khi màn hình độ phân giải cao làm chữ quá nhỏ.', seg('uiZoom', [[90, '90%'], [100, '100%'], [110, '110%'], [125, '125%'], [150, '150%']])),
+      ]],
+      ['font', 'Chữ trong khung code', [
+        row('Font chữ', 'Chỉ liệt kê các font có trên máy bạn.', `<select class="sel" data-select="fontFamily">${fonts.map((f) => `<option ${f === curFont ? 'selected' : ''} style="font-family:'${esc(f)}'">${esc(f)}</option>`).join('')}</select>`),
+        row('Cỡ chữ', 'Chỉ đổi chữ trong khung code. Ctrl+= và Ctrl+- cũng được.', stepper('fontSize')),
+        row('Khoảng cách dòng', 'Dòng thoáng hơn thì dễ đọc hơn, gọn hơn thì thấy được nhiều code hơn.', seg('lineHeight', [[1.35, 'Gọn'], [1.55, 'Vừa'], [1.8, 'Thoáng']])),
+        row('Ghép ký tự (ligature)', ligOk ? 'Hiện != thành ≠, -> thành →. Đẹp nhưng dễ nhầm khi đang học Python nên mặc định tắt.' : `Font ${esc(curFont)} không hỗ trợ ghép ký tự. Chọn Cascadia Code, JetBrains Mono hoặc Fira Code để dùng.`, sw('ligatures', !ligOk)),
+        row('Hiện dấu cách và tab', 'Hiện dấu chấm mờ cho mỗi dấu cách, mũi tên cho tab. Giúp tìm lỗi IndentationError do thụt lề lệch.', sw('showWhitespace')),
+        row('Xuống dòng tự động', 'Dòng dài tự gập theo bề rộng khung thay vì phải cuộn ngang.', sw('wordWrap')),
+        row('Minimap', 'Bản đồ thu nhỏ bên phải để nhảy nhanh trong tệp dài.', sw('minimap')),
+      ]],
+      ['motion', 'Chuyển động', [
+        row('Giảm chuyển động', 'Tắt mọi hiệu ứng trượt, cuộn mượt, nhấp nháy và hoạt ảnh. “Theo Windows” dùng tùy chọn “Animation effects” của Windows.', seg('reduceMotion', [['system', 'Theo Windows'], ['on', 'Bật'], ['off', 'Tắt']])),
+        row('Con trỏ trượt mượt', `Con trỏ lướt tới vị trí mới thay vì nhảy ngay. ${rmNote}`, sw('caretAnimation', rm), rm ? 'dim' : ''),
+        row('Cuộn mượt', `Cuộn có quán tính thay vì nhảy từng nấc. ${rmNote}`, sw('smoothScrolling', rm), rm ? 'dim' : ''),
+        row('Con trỏ nhấp nháy', `Kiểu nhấp nháy của con trỏ gõ chữ. ${rmNote}`, rm ? '<span class="note">Đứng yên</span>' : seg('cursorBlinking', [['smooth', 'Mờ dần'], ['blink', 'Nhấp nháy'], ['solid', 'Đứng yên']]), rm ? 'dim' : ''),
+      ]],
+      ['typing', 'Gợi ý và gõ code', [
+        row('Tự hiện gợi ý khi gõ', 'Tắt nếu thấy khung gợi ý làm phiền. Vẫn mở được bằng Ctrl+Space.', sw('quickSuggestions')),
+        row('Enter để chọn gợi ý', 'Tắt nếu hay bị chọn nhầm khi chỉ muốn xuống dòng. Khi tắt, dùng Tab để chọn gợi ý.', sw('acceptOnEnter')),
+        row('Tự đóng ngoặc và dấu nháy', 'Gõ ( thì tự thêm ). Tắt nếu bạn quen tự gõ đủ.', sw('autoClose')),
+      ]],
+      ['run', 'Chạy code', [
+        row('Xóa terminal mỗi lần chạy', 'Tắt nếu muốn giữ kết quả các lần chạy trước để so sánh.', sw('clearOnRun')),
+        row('Cỡ chữ terminal', 'Cỡ chữ của kết quả chạy và ô nhập input.', stepper('termFontSize')),
+      ]],
+      ['files', 'Tệp', [
+        row('Tự động lưu', 'Lưu sau khi ngừng gõ khoảng 1 giây. Tệp chưa đặt tên vẫn được giữ lại khi đóng app.', sw('autoSave')),
+        row('Thư mục làm việc', esc(S.workspace), '<button class="btn" data-act="ws" style="margin:0">Đổi…</button>'),
+      ]],
+      ['account', 'Tài khoản GitHub', [
+        ghUser
+          ? row(`Đã đăng nhập: ${esc(ghUser.name)}`, `@${esc(ghUser.login)} · Đồng bộ lưu các tệp .py, .txt, .md, .json, .csv của thư mục làm việc vào một Gist bí mật.`, '<button class="btn" data-act="logout" style="margin:0">Đăng xuất</button>')
+          : row('Chưa đăng nhập', 'Đăng nhập để đồng bộ code giữa các máy qua một Gist bí mật trên tài khoản của bạn.', '<button class="btn primary" data-act="login" style="margin:0">Đăng nhập GitHub</button>'),
+      ]],
+      ['update', 'Cập nhật', [`<div class="upd-box" id="updBox">${updBoxHtml()}</div>`]],
+      ['keys', 'Phím tắt', [`<table class="keys">${SHORTCUTS.map(([a, k]) => `<tr><td>${esc(a)}</td><td><kbd>${esc(k)}</kbd></td></tr>`).join('')}</table>`]],
+    ];
+  }
+
+  function openSettings(focusSection) {
+    const render = () => {
+      const secs = settingsSections();
+      return {
+        nav: secs.map(([id, title]) => `<button data-nav="${id}">${esc(title)}</button>`).join(''),
+        body: secs.map(([id, title, rows]) => `<section id="set-${id}"><h4>${esc(title)}</h4>${rows.join('')}</section>`).join(''),
+      };
+    };
+    const first = render();
+    modal({
+      title: 'Cài đặt', cls: 'settings',
+      html: `<div class="set-wrap"><nav class="set-nav">${first.nav}</nav><div class="set-body" id="setBody">${first.body}<p class="set-foot">Py-num IDE ${esc(INFO.version)} · <a href="#" data-act="repo">github.com/cnumtaken/py-num-ide</a></p></div></div>`,
+      buttons: [{ label: 'Khôi phục mặc định', value: 'reset', kind: 'ghost', keep: true }, { label: 'Xong', value: 'ok', kind: 'primary' }],
+      onButton: async (v) => {
+        if (v !== 'reset') return;
+        const ok = await modal({ title: 'Khôi phục cài đặt mặc định?', text: 'Giao diện, chữ, chuyển động, gợi ý và chạy code sẽ về như lúc mới cài. Thư mục làm việc, tài khoản và các tab đang mở được giữ nguyên.', buttons: [{ label: 'Hủy', value: null, kind: 'ghost' }, { label: 'Khôi phục', value: 'ok', kind: 'danger' }] });
+        if (!ok) return;
+        const d = await api.settings.defaults();
+        const keep = new Set(['workspace', 'openTabs', 'activeTab', 'recent', 'gistId', 'lastSync', 'panelHeight', 'sidebarWidth']);
+        applySettings(Object.fromEntries(Object.entries(d).filter(([k]) => !keep.has(k))));
+        rerender();
+        toast('Đã khôi phục cài đặt mặc định.', 'ok');
+      },
+      onMount: (el) => {
+        const body = $('#setBody', el);
+        const markNav = () => {
+          const top = body.getBoundingClientRect().top;
+          let cur = null;
+          $$('section', body).forEach((s) => { if (s.getBoundingClientRect().top - top < 80) cur = s.id.slice(4); });
+          $$('[data-nav]', el).forEach((b) => b.classList.toggle('on', b.dataset.nav === (cur || 'look')));
+        };
+        window.rerenderSettings = () => {
+          const st = body.scrollTop;
+          const r = render();
+          const foot = body.querySelector('.set-foot').outerHTML;
+          body.innerHTML = r.body + foot;
+          body.scrollTop = st;
+          markNav();
+        };
+        body.addEventListener('scroll', markNav, { passive: true });
+        el.addEventListener('change', (e) => { const t = e.target.closest('[data-select]'); if (t) { applySettings({ [t.dataset.select]: t.value }); rerender(); } });
+        el.addEventListener('click', async (e) => {
+          const t = e.target.closest('button,a');
+          if (!t || t.disabled) return;
+          const ds = t.dataset;
+          if (ds.nav) { $(`#set-${ds.nav}`, el).scrollIntoView({ block: 'start', behavior: motionReduced() ? 'auto' : 'smooth' }); return; }
+          if (ds.set) applySettings({ [ds.set]: JSON.parse(ds.val) });
+          else if (ds.tog) applySettings({ [ds.tog]: !S[ds.tog] });
+          else if (ds.step) { const [st, mn, mx] = STEP[ds.step]; applySettings({ [ds.step]: Math.max(mn, Math.min(mx, S[ds.step] + st * Number(ds.d))) }); }
+          else if (ds.upd) { updAction(ds.upd); return; }
+          else if (ds.act === 'ws') await openFolder();
+          else if (ds.act === 'login') { await login(); }
+          else if (ds.act === 'logout') { await logout(); }
+          else if (ds.act === 'repo') { e.preventDefault(); api.app.openExternal('https://github.com/cnumtaken/py-num-ide'); return; }
+          else return;
+          rerender();
+        });
+        markNav();
+        if (focusSection) $(`#set-${focusSection}`, el)?.scrollIntoView({ block: 'start' });
+      },
+    }).then(() => { window.rerenderSettings = null; });
+  }
+  const rerender = () => window.rerenderSettings && window.rerenderSettings();
+
 
   // ================= Menu chuột phải, hộp thoại, thông báo =================
   function showMenu(x, y, items, width = 220) {
@@ -778,11 +953,11 @@
   }
   function hideMenu() { $('#menu').hidden = true; }
 
-  function modal({ title, text, html, input, buttons = [{ label: 'OK', value: 'ok', kind: 'primary' }], wide, onMount, onButton }) {
+  function modal({ title, text, html, input, buttons = [{ label: 'OK', value: 'ok', kind: 'primary' }], wide, cls = '', onMount, onButton }) {
     return new Promise((resolve) => {
       const ov = document.createElement('div');
       ov.className = 'overlay';
-      ov.innerHTML = `<div class="modal ${wide ? 'wide' : ''}" role="dialog" aria-modal="true"><h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ''}${html || ''}${input ? `<input type="text" spellcheck="false" value="${esc(input.value || '')}">` : ''}<div class="actions">${buttons.map((b, i) => `<button class="btn ${b.kind || ''}" data-b="${i}">${esc(b.label)}</button>`).join('')}</div></div>`;
+      ov.innerHTML = `<div class="modal ${wide ? 'wide' : ''} ${cls}" role="dialog" aria-modal="true"><h3>${esc(title)}</h3>${text ? `<p>${esc(text)}</p>` : ''}${html || ''}${input ? `<input type="text" spellcheck="false" value="${esc(input.value || '')}">` : ''}<div class="actions">${buttons.map((b, i) => `<button class="btn ${b.kind || ''}" data-b="${i}">${esc(b.label)}</button>`).join('')}</div></div>`;
       $('#modalRoot').appendChild(ov);
       const inp = $('input[type=text]', ov);
       let done = false;
@@ -841,6 +1016,259 @@
     api.app.closeConfirmed();
   }
 
+  // ================= Kéo thả =================
+  const T_TAB = 'application/x-pynum-tab';
+  const T_PATH = 'application/x-pynum-path';
+  let dragTabId = null, dragPath = null, hoverOpenTimer = null, hoverOpenPath = null;
+  const isInside = (child, parent) => {
+    const c = child.toLowerCase().replace(/[\\/]+$/, ''), p = parent.toLowerCase().replace(/[\\/]+$/, '');
+    return c === p || c.startsWith(`${p}\\`) || c.startsWith(`${p}/`);
+  };
+  const hasType = (e, t) => [...(e.dataTransfer?.types || [])].includes(t);
+  const clearDropMarks = () => { $$('.drop-before,.drop-after,.drop-into').forEach((el) => el.classList.remove('drop-before', 'drop-after', 'drop-into')); $('#tree').classList.remove('drop-root'); $('#editorWrap').classList.remove('drop-open'); };
+
+  // Sắp xếp tab
+  function bindTabDrag() {
+    const host = $('#tabs');
+    host.addEventListener('dragstart', (e) => {
+      const el = e.target.closest('.tab'); if (!el) return;
+      dragTabId = el.dataset.id;
+      e.dataTransfer.setData(T_TAB, dragTabId);
+      e.dataTransfer.effectAllowed = 'move';
+    });
+    host.addEventListener('dragover', (e) => {
+      if (!dragTabId) return;
+      e.preventDefault();
+      clearDropMarks();
+      const el = e.target.closest('.tab');
+      if (!el || el.dataset.id === dragTabId) return;
+      const r = el.getBoundingClientRect();
+      el.classList.add(e.clientX < r.left + r.width / 2 ? 'drop-before' : 'drop-after');
+    });
+    host.addEventListener('drop', (e) => {
+      if (!dragTabId) return;
+      e.preventDefault(); e.stopPropagation();
+      const el = e.target.closest('.tab');
+      const from = tabs.findIndex((t) => t.id === dragTabId);
+      if (el && el.dataset.id !== dragTabId && from >= 0) {
+        const [moved] = tabs.splice(from, 1);
+        let to = tabs.findIndex((t) => t.id === el.dataset.id);
+        const r = el.getBoundingClientRect();
+        if (e.clientX >= r.left + r.width / 2) to++;
+        tabs.splice(to, 0, moved);
+        renderTabs(); persistSession();
+      }
+      clearDropMarks();
+    });
+    host.addEventListener('dragend', () => { dragTabId = null; clearDropMarks(); });
+  }
+
+  // Kéo trong cây thư mục: di chuyển tệp; thả tệp từ Explorer: chép vào
+  function treeDropTarget(e) {
+    const n = e.target.closest('.node');
+    if (!n) return { dir: S.workspace, el: null };
+    if (n.dataset.dir) return { dir: n.dataset.path, el: n };
+    const parent = dirname(n.dataset.path);
+    const pel = $$('.node[data-dir]').find((x) => x.dataset.path === parent) || null;
+    return { dir: parent, el: pel };
+  }
+  function bindTreeDrag() {
+    const tree = $('#tree');
+    tree.addEventListener('dragstart', (e) => {
+      const n = e.target.closest('.node'); if (!n) return;
+      dragPath = n.dataset.path;
+      e.dataTransfer.setData(T_PATH, dragPath);
+      e.dataTransfer.setData('text/plain', dragPath);
+      e.dataTransfer.effectAllowed = 'copyMove';
+    });
+    tree.addEventListener('dragover', (e) => {
+      const internal = !!dragPath, external = !internal && hasType(e, 'Files');
+      if (!internal && !external) return;
+      const { dir, el } = treeDropTarget(e);
+      const ok = external || (!isInside(dir, dragPath) && dirname(dragPath).toLowerCase() !== dir.toLowerCase());
+      clearDropMarks();
+      if (!ok) { e.dataTransfer.dropEffect = 'none'; return; }
+      e.preventDefault(); e.stopPropagation();
+      e.dataTransfer.dropEffect = internal ? 'move' : 'copy';
+      if (el) el.classList.add('drop-into'); else tree.classList.add('drop-root');
+      // Giữ chuột trên thư mục đóng ~0,7 giây thì tự mở ra
+      if (el && !treeOpen.has(dir) && hoverOpenPath !== dir) {
+        clearTimeout(hoverOpenTimer); hoverOpenPath = dir;
+        hoverOpenTimer = setTimeout(() => { treeOpen.add(dir); renderTree(); }, 700);
+      }
+    });
+    tree.addEventListener('dragleave', (e) => { if (!tree.contains(e.relatedTarget)) { clearDropMarks(); clearTimeout(hoverOpenTimer); hoverOpenPath = null; } });
+    tree.addEventListener('drop', async (e) => {
+      const internal = dragPath;
+      const files = [...(e.dataTransfer.files || [])].map((f) => api.app.pathForFile(f)).filter(Boolean);
+      if (!internal && !files.length) return;
+      e.preventDefault(); e.stopPropagation();
+      clearDropMarks(); clearTimeout(hoverOpenTimer); hoverOpenPath = null;
+      const { dir } = treeDropTarget(e);
+      if (internal) await movePath(internal, dir);
+      else await copyIn(files, dir);
+    });
+    tree.addEventListener('dragend', () => { dragPath = null; clearDropMarks(); clearTimeout(hoverOpenTimer); hoverOpenPath = null; });
+  }
+  async function movePath(src, dir) {
+    if (isInside(dir, src) || dirname(src).toLowerCase() === dir.toLowerCase()) return;
+    const dest = join(dir, basename(src));
+    try {
+      await api.fs.rename(src, dest);
+      for (const t of tabs) if (t.path && isInside(t.path, src)) { t.path = dest + t.path.slice(src.length); t.name = basename(t.path); }
+      if (selectedPath && isInside(selectedPath, src)) selectedPath = dest + selectedPath.slice(src.length);
+      S.recent = (S.recent || []).map((r) => (isInside(r, src) ? dest + r.slice(src.length) : r));
+      api.settings.set({ recent: S.recent });
+      treeOpen.add(dir);
+      renderTabs(); await loadTree(); persistSession();
+      toast(`Đã chuyển “${basename(src)}” vào ${dir === S.workspace ? 'thư mục gốc' : `“${basename(dir)}”`}.`, 'ok', 2200);
+    } catch (err) { toast(err.message || String(err), 'err'); }
+  }
+  async function copyIn(paths, dir) {
+    try {
+      const out = await api.fs.copyInto(paths, dir);
+      treeOpen.add(dir);
+      await loadTree();
+      toast(`Đã chép ${out.length} mục vào ${dir === S.workspace ? 'thư mục làm việc' : `“${basename(dir)}”`}.`, 'ok', 2400);
+      const one = out.length === 1 && findNode(out[0]);
+      if (one && !one.dir) openFile(out[0]);
+    } catch (err) { toast(`Không chép được: ${err.message || err}`, 'err'); }
+  }
+
+  // Thả vào khung code: mở tệp (từ cây thư mục hoặc từ Explorer)
+  function bindEditorDrop() {
+    const wrap = $('#editorWrap');
+    const accepts = (e) => dragPath || (!dragTabId && hasType(e, 'Files'));
+    wrap.addEventListener('dragover', (e) => {
+      if (!accepts(e)) return;
+      e.preventDefault(); e.stopPropagation();
+      e.dataTransfer.dropEffect = dragPath ? 'link' : 'copy';
+      wrap.classList.add('drop-open');
+    });
+    wrap.addEventListener('dragleave', (e) => { if (!wrap.contains(e.relatedTarget)) wrap.classList.remove('drop-open'); });
+    wrap.addEventListener('drop', async (e) => {
+      if (!accepts(e)) return;
+      e.preventDefault(); e.stopPropagation();
+      wrap.classList.remove('drop-open');
+      if (dragPath) { const n = findNode(dragPath); if (n && !n.dir) openFile(dragPath); else if (n) toast('Đây là thư mục. Kéo tệp vào để mở.'); return; }
+      for (const f of e.dataTransfer.files) { const p = api.app.pathForFile(f); if (p) await openFile(p); }
+    });
+    // Ngoài vùng hỗ trợ: chặn trình duyệt tự mở tệp
+    document.addEventListener('dragover', (e) => e.preventDefault());
+    document.addEventListener('drop', (e) => { e.preventDefault(); clearDropMarks(); });
+  }
+
+  // ================= Mở nhanh (Ctrl+P) =================
+  function allFiles() {
+    const out = [];
+    const walk = (nodes) => nodes.forEach((n) => (n.dir ? walk(n.children) : out.push(n.path)));
+    walk(treeData);
+    return out;
+  }
+  function fuzzy(q, text) {
+    // Khớp lần lượt từng ký tự; điểm cao hơn khi khớp liền nhau hoặc ở đầu từ
+    let ti = 0, score = 0, prev = -2; const hits = [];
+    const t = text.toLowerCase();
+    for (const ch of q.toLowerCase()) {
+      if (ch === ' ') continue;
+      const k = t.indexOf(ch, ti);
+      if (k < 0) return null;
+      score += k === prev + 1 ? 5 : 1;
+      if (k === 0 || /[\\/_\-. ]/.test(t[k - 1])) score += 3;
+      hits.push(k); prev = k; ti = k + 1;
+    }
+    return { score: score - text.length * 0.01, hits };
+  }
+  const mark = (text, hits) => [...text].map((c, i) => (hits.includes(i) ? `<b>${esc(c)}</b>` : esc(c))).join('');
+  function quickOpen() {
+    const rel = (p) => (isInside(p, S.workspace) ? p.slice(S.workspace.length).replace(/^[\\/]/, '') : p);
+    const recent = (S.recent || []);
+    const files = allFiles();
+    const openUntitled = tabs.filter((t) => !t.path);
+    const ov = document.createElement('div');
+    ov.className = 'overlay palette-ov';
+    ov.innerHTML = '<div class="palette"><input type="text" spellcheck="false" placeholder="Gõ tên tệp để mở… (↑ ↓ chọn, Enter mở)"><div class="pal-list"></div></div>';
+    $('#modalRoot').appendChild(ov);
+    const inp = $('input', ov), list = $('.pal-list', ov);
+    let items = [], sel = 0;
+    const close = () => ov.remove();
+    const render = () => {
+      const q = inp.value.trim();
+      const pool = [
+        ...openUntitled.map((t) => ({ tab: t, name: t.name, sub: 'Chưa lưu' })),
+        ...files.map((p) => ({ path: p, name: basename(p), sub: dirname(rel(p)) === rel(p) ? '' : dirname(rel(p)) })),
+      ];
+      if (!q) {
+        const rank = (it) => { const i = it.path ? recent.indexOf(it.path) : -1; const open = tabs.some((t) => (it.tab ? t === it.tab : t.path === it.path)); return (open ? 0 : 1000) + (i >= 0 ? i : 500); };
+        items = pool.map((it) => ({ ...it, hits: [] })).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name, 'vi')).slice(0, 60);
+      } else {
+        items = pool.map((it) => {
+          const a = fuzzy(q, it.name); const b = fuzzy(q, it.sub ? `${it.sub}/${it.name}` : it.name);
+          if (!a && !b) return null;
+          return { ...it, hits: a ? a.hits : [], score: a ? a.score + 10 : b.score };
+        }).filter(Boolean).sort((x, y) => y.score - x.score).slice(0, 60);
+      }
+      sel = Math.min(sel, Math.max(0, items.length - 1));
+      list.innerHTML = items.length
+        ? items.map((it, i) => `<div class="pal-item ${i === sel ? 'on' : ''}" data-i="${i}">${icon(langFor(it.name) === 'python' ? 'py' : 'file')}<span class="pal-name">${mark(it.name, it.hits)}</span><span class="pal-sub">${esc(it.sub || '')}</span></div>`).join('')
+        : `<div class="empty">${files.length ? 'Không có tệp nào khớp.' : 'Thư mục làm việc chưa có tệp nào.'}</div>`;
+      list.querySelector('.on')?.scrollIntoView({ block: 'nearest' });
+    };
+    const choose = (i) => { const it = items[i]; if (!it) return; close(); if (it.tab) activate(it.tab); else openFile(it.path); };
+    inp.addEventListener('input', () => { sel = 0; render(); });
+    inp.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(items.length - 1, sel + 1); render(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(0, sel - 1); render(); }
+      else if (e.key === 'Enter') { e.preventDefault(); choose(sel); }
+      else if (e.key === 'Escape') { e.preventDefault(); close(); editor && active && editor.focus(); }
+    });
+    list.addEventListener('mousedown', (e) => { const it = e.target.closest('.pal-item'); if (it) { e.preventDefault(); choose(Number(it.dataset.i)); } });
+    ov.addEventListener('mousedown', (e) => { if (e.target === ov) close(); });
+    render();
+    inp.focus();
+  }
+
+  // ================= Menu tab và phím trong cây thư mục =================
+  async function closeMany(list) { for (const t of list) { if (!(await closeTab(t))) return; } }
+  function tabMenu(e) {
+    const el = e.target.closest('.tab'); if (!el) return;
+    e.preventDefault();
+    const t = tabs.find((x) => x.id === el.dataset.id);
+    const i = tabs.indexOf(t);
+    showMenu(e.clientX, e.clientY, [
+      { label: 'Đóng', icon: 'close', kbd: 'Ctrl+W', action: () => closeTab(t) },
+      { label: 'Đóng các tab khác', icon: 'close', action: () => closeMany(tabs.filter((x) => x !== t)) },
+      { label: 'Đóng các tab bên phải', icon: 'close', action: () => closeMany(tabs.slice(i + 1)) },
+      'sep',
+      { label: 'Lưu', icon: 'save', kbd: 'Ctrl+S', action: () => saveTab(t) },
+      ...(t.path ? [
+        { label: 'Hiện trong Explorer', icon: 'folderOpen', action: () => api.app.reveal(t.path) },
+        { label: 'Sao chép đường dẫn', icon: 'copy', action: () => api.app.copy(t.path) },
+      ] : []),
+    ]);
+  }
+  function visibleNodes() { return $$('#tree .node'); }
+  function treeKey(e) {
+    if (e.target.closest('input,textarea')) return;
+    const nodes = visibleNodes();
+    const idx = nodes.findIndex((n) => n.dataset.path === selectedPath);
+    const cur = nodes[idx];
+    const select = (n) => { if (!n) return; selectedPath = n.dataset.path; renderTree(); $$('#tree .node').find((x) => x.dataset.path === selectedPath)?.scrollIntoView({ block: 'nearest' }); };
+    let handled = true;
+    if (e.key === 'ArrowDown') select(nodes[Math.min(nodes.length - 1, idx + 1)] || nodes[0]);
+    else if (e.key === 'ArrowUp') select(nodes[Math.max(0, idx - 1)] || nodes[0]);
+    else if (e.key === 'ArrowRight' && cur && cur.dataset.dir) { if (!treeOpen.has(selectedPath)) { treeOpen.add(selectedPath); renderTree(); } }
+    else if (e.key === 'ArrowLeft' && cur) {
+      if (cur.dataset.dir && treeOpen.has(selectedPath)) { treeOpen.delete(selectedPath); renderTree(); }
+      else { const parent = dirname(selectedPath); const pn = nodes.find((n) => n.dataset.path === parent); if (pn) select(pn); }
+    }
+    else if (e.key === 'Enter' && cur) { if (cur.dataset.dir) { treeOpen.has(selectedPath) ? treeOpen.delete(selectedPath) : treeOpen.add(selectedPath); renderTree(); } else openFile(selectedPath); }
+    else if (e.key === 'F2' && cur) renamePath(selectedPath);
+    else if (e.key === 'Delete' && cur) deletePath(selectedPath);
+    else handled = false;
+    if (handled) e.preventDefault();
+  }
+
   // ================= Gắn sự kiện =================
   function bindUI() {
     $('#btnRun').onclick = run;
@@ -849,8 +1277,7 @@
     $('#btnRetrace').onclick = startTrace;
     $('#btnPredict').onclick = () => openPanel('predict');
     $('#btnCompare').onclick = compare;
-    $('#btnPuzzle').onclick = puzzle;
-    $('#btnSettings').onclick = openSettings;
+    $('#btnSettings').onclick = () => openSettings();
     $('#btnAccount').onclick = accountMenu;
     $('#btnSync').onclick = syncPush;
     $('#sbUpdate').onclick = () => updAction(upd.state === 'available' ? 'download' : upd.state === 'downloaded' ? 'install' : 'check');
@@ -868,6 +1295,7 @@
         { label: 'Tệp mới', icon: 'filePlus', kbd: 'Ctrl+N', action: newUntitled },
         { label: 'Mở tệp…', icon: 'file', kbd: 'Ctrl+O', action: openDialog },
         { label: 'Mở thư mục…', icon: 'folderOpen', action: openFolder },
+        { label: 'Tìm tệp theo tên…', icon: 'search', kbd: 'Ctrl+P', action: quickOpen },
         'sep',
         { label: 'Lưu', icon: 'save', kbd: 'Ctrl+S', action: () => active && saveTab(active) },
         { label: 'Lưu thành…', icon: 'save', kbd: 'Ctrl+Shift+S', action: () => active && saveTab(active, true) },
@@ -892,8 +1320,9 @@
       if (!n) return;
       const p = n.dataset.path;
       selectedPath = p;
+      $('#tree').focus({ preventScroll: true });
       if (n.dataset.dir) { treeOpen.has(p) ? treeOpen.delete(p) : treeOpen.add(p); renderTree(); }
-      else openFile(p);
+      else openFile(p).then(() => $('#tree').focus({ preventScroll: true })); // giữ tiêu điểm ở cây để dùng F2, Delete, mũi tên
     });
     $('#tree').addEventListener('contextmenu', (e) => {
       e.preventDefault();
@@ -954,17 +1383,16 @@
       const b = e.target.closest('button');
       if (!b) return;
       if (b.dataset.recent) openFile(b.dataset.recent);
-      else ({ new: newUntitled, open: openDialog, folder: openFolder, puzzle })[b.dataset.act]?.();
+      else if (b.dataset.act === 'keys') openSettings('keys');
+      else ({ new: newUntitled, open: openDialog, folder: openFolder, quick: quickOpen })[b.dataset.act]?.();
     });
 
     document.addEventListener('mousedown', (e) => { if (!e.target.closest('#menu')) hideMenu(); });
     window.addEventListener('blur', hideMenu);
     window.addEventListener('keydown', onKey, true);
-    document.addEventListener('dragover', (e) => e.preventDefault());
-    document.addEventListener('drop', (e) => {
-      e.preventDefault();
-      for (const f of e.dataTransfer.files) { const p = api.app.pathForFile(f); if (p) openFile(p); }
-    });
+    bindTabDrag(); bindTreeDrag(); bindEditorDrop();
+    $('#tabs').addEventListener('contextmenu', tabMenu);
+    $('#tree').addEventListener('keydown', treeKey);
   }
 
   async function openDialog() { for (const p of await api.dialog.openFile()) await openFile(p); }
@@ -981,6 +1409,7 @@
     else if (k === 'F10') { if (trace && trace.tab === active && trace.tab.model.getAlternativeVersionId() === trace.version) { openPanel('trace'); stepTo(trace.idx + 1); } else startTrace(); }
     else if (ctrl && e.shiftKey && (k === 'S' || k === 's')) { if (active) saveTab(active, true); }
     else if (ctrl && (k === 's' || k === 'S')) { if (active) saveTab(active); }
+    else if (ctrl && (k === 'p' || k === 'P')) quickOpen();
     else if (ctrl && (k === 'n' || k === 'N')) newUntitled();
     else if (ctrl && (k === 'o' || k === 'O')) openDialog();
     else if (ctrl && (k === 'w' || k === 'W')) { if (active) closeTab(active); }
@@ -994,4 +1423,6 @@
     else handled = false;
     if (handled) { e.preventDefault(); e.stopPropagation(); }
   }
+
+  boot();
 }

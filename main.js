@@ -39,7 +39,11 @@ function pyEnv() {
 
 // ---------- Cài đặt ----------
 const DEFAULT_SETTINGS = {
-  theme: 'dark', fontSize: 15, wordWrap: false, minimap: false, autoSave: true,
+  theme: 'dark', uiZoom: 100,
+  fontFamily: 'Cascadia Code', fontSize: 15, lineHeight: 1.55, ligatures: false, showWhitespace: false, wordWrap: false, minimap: false,
+  reduceMotion: 'system', caretAnimation: true, smoothScrolling: true, cursorBlinking: 'smooth',
+  quickSuggestions: true, acceptOnEnter: true, autoClose: true,
+  clearOnRun: true, termFontSize: 14, autoSave: true,
   workspace: path.join(app.getPath('documents'), 'Py-num'),
   openTabs: [], activeTab: null, recent: [], gistId: null, panelHeight: 260, sidebarWidth: 240,
 };
@@ -154,6 +158,7 @@ ipcMain.handle('app:reveal', (_e, p) => shell.showItemInFolder(p));
 
 ipcMain.handle('settings:get', () => settings);
 ipcMain.handle('settings:set', (_e, patch) => { settings = { ...settings, ...patch }; saveSettings(); return settings; });
+ipcMain.handle('settings:defaults', () => DEFAULT_SETTINGS);
 
 // ---------- IPC: tệp ----------
 const SKIP_DIRS = new Set(['__pycache__', 'node_modules', '.git', '.venv', 'venv', '.pynum-backup', '.idea', '.vscode']);
@@ -192,6 +197,23 @@ ipcMain.handle('fs:createDir', async (_e, p) => { await fsp.mkdir(p, { recursive
 ipcMain.handle('fs:rename', async (_e, a, b) => {
   if (fs.existsSync(b)) throw new Error('Đã có tệp/thư mục cùng tên.');
   await fsp.rename(a, b); return b;
+});
+async function uniquePath(p) {
+  if (!fs.existsSync(p)) return p;
+  const ext = path.extname(p), base = p.slice(0, p.length - ext.length);
+  for (let i = 2; i < 1000; i++) { const c = `${base} (${i})${ext}`; if (!fs.existsSync(c)) return c; }
+  throw new Error('Không tìm được tên trống.');
+}
+ipcMain.handle('fs:copyInto', async (_e, srcs, destDir) => {
+  const out = [];
+  for (const src of srcs) {
+    const rel = path.relative(src, destDir);
+    if (rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel))) throw new Error('Không thể chép thư mục vào chính nó.');
+    const dest = await uniquePath(path.join(destDir, path.basename(src)));
+    await fsp.cp(src, dest, { recursive: true, errorOnExist: true, force: false });
+    out.push(dest);
+  }
+  return out;
 });
 ipcMain.handle('fs:trash', async (_e, p) => { await shell.trashItem(p); return true; });
 
@@ -270,7 +292,7 @@ ipcMain.handle('run:capture', async (_e, { code, stdinText }) => {
   const py = pythonCmd();
   return new Promise((resolve) => {
     let out = '', err = '', done = false;
-    const proc = spawn(py.cmd, [...py.args, '-u', path.join(resDir, 'run.py'), file], { cwd, env: pyEnv(), windowsHide: true });
+    const proc = spawn(py.cmd, [...py.args, '-u', path.join(resDir, 'run.py'), file], { cwd, env: { ...pyEnv(), PYNUM_ECHO_INPUT: '1' }, windowsHide: true });
     const timer = setTimeout(() => { if (!done) { killTree(proc); err += '\n⏱ Quá 10 giây, đã dừng (có thể bị lặp vô hạn).\n'; } }, 10000);
     proc.stdout.on('data', (d) => { out += d; if (out.length > 200000) killTree(proc); });
     proc.stderr.on('data', (d) => { err += d; });

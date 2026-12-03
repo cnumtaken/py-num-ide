@@ -1,5 +1,5 @@
 'use strict';
-const { contextBridge, ipcRenderer, webUtils } = require('electron');
+const { contextBridge, ipcRenderer, webUtils, webFrame } = require('electron');
 
 const inv = (ch) => (...a) => ipcRenderer.invoke(ch, ...a);
 const on = (ch) => (fn) => {
@@ -13,12 +13,13 @@ contextBridge.exposeInMainWorld('pynum', {
     info: inv('app:info'), pythonVersion: inv('app:pythonVersion'), closeConfirmed: inv('app:closeConfirmed'),
     setTheme: inv('app:setTheme'), openExternal: inv('app:openExternal'), copy: inv('app:copy'), reveal: inv('app:reveal'),
     onBeforeClose: on('app:before-close'),
+    setZoom: (f) => webFrame.setZoomFactor(Math.max(0.7, Math.min(2, Number(f) || 1))),
     pathForFile: (f) => { try { return webUtils.getPathForFile(f); } catch { return null; } },
   },
-  settings: { get: inv('settings:get'), set: inv('settings:set') },
+  settings: { get: inv('settings:get'), set: inv('settings:set'), defaults: inv('settings:defaults') },
   fs: {
     tree: inv('fs:tree'), read: inv('fs:read'), write: inv('fs:write'), exists: inv('fs:exists'),
-    createFile: inv('fs:createFile'), createDir: inv('fs:createDir'), rename: inv('fs:rename'), trash: inv('fs:trash'),
+    createFile: inv('fs:createFile'), copyInto: inv('fs:copyInto'), createDir: inv('fs:createDir'), rename: inv('fs:rename'), trash: inv('fs:trash'),
     watch: inv('fs:watch'), onChanged: on('fs:changed'),
   },
   dialog: { openFile: inv('dialog:openFile'), openFolder: inv('dialog:openFolder'), saveAs: inv('dialog:saveAs') },

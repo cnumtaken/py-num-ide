@@ -4,7 +4,10 @@ Trình code Python gọn nhẹ cho Windows, làm riêng cho việc học và luy
 
 - **Chạy code** (F5) với terminal có ô nhập `input()`, lỗi có gợi ý tiếng Việt, bấm vào số dòng để nhảy tới chỗ lỗi.
 - **Chạy từng dòng** (F10): xem dòng nào sắp chạy, biến đổi giá trị ra sao, từng lớp đệ quy.
-- **Đoán kết quả**: tự đoán output rồi so sánh với kết quả thật; có sẵn câu đố kiểu đề thi THPT.
+- **Đoán kết quả**: tự đoán output rồi so sánh từng dòng với kết quả thật.
+- **Kéo thả**: kéo tab để sắp xếp, kéo tệp giữa các thư mục, thả tệp từ Explorer vào cây thư mục (chép vào) hoặc vào khung code (mở ra).
+- **Ctrl+P** mở nhanh tệp theo tên; F2/Delete/mũi tên trong cây thư mục.
+- **Cài đặt** theo nhóm: chủ đề, cỡ giao diện, font, khoảng cách dòng, giảm chuyển động, cách gợi ý code, terminal.
 - **Đăng nhập GitHub** và đồng bộ code qua một Gist bí mật.
 - **Tự kiểm tra cập nhật** từ GitHub Releases.
 - Kèm sẵn Python 3.12, không cần cài thêm.

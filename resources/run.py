@@ -37,6 +37,17 @@ def main() -> None:
     target = os.path.abspath(sys.argv[1])
     sys.argv = [target] + sys.argv[2:]
     sys.path.insert(0, os.path.dirname(target))
+    if os.environ.get("PYNUM_ECHO_INPUT"):
+        # Chế độ so sánh: in lại giá trị đã nhập giống như khi gõ trong terminal
+        import builtins
+        _input = builtins.input
+
+        def echo_input(prompt=""):
+            value = _input(prompt)
+            sys.stdout.write(value + "\n")
+            return value
+
+        builtins.input = echo_input
     try:
         runpy.run_path(target, run_name="__main__")
     except SystemExit:
