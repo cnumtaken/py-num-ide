@@ -1,8 +1,11 @@
 name: Build & Release (Windows)
 
+# Chạy khi đổi version trong package.json (hoặc sửa workflow) trên nhánh main.
+# electron-builder tự tạo release + tag v<version>. Nếu version đó đã phát hành, bước publish sẽ bỏ qua.
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['package.json', '.github/workflows/release.yml']
   workflow_dispatch:
 
 permissions:

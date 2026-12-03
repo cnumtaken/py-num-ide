@@ -18,8 +18,10 @@ Windows có thể hiện cảnh báo SmartScreen vì app chưa có chữ ký s�
 ## Phát hành bản mới
 
 1. Sửa `version` trong `package.json` (ví dụ `1.0.1`).
-2. Commit, rồi tạo tag cùng số: `git tag v1.0.1 && git push --tags`.
-3. GitHub Actions sẽ tự build `.exe` và đăng lên Releases. App đã cài sẽ tự thấy bản mới.
+2. Commit và push lên nhánh `main`.
+3. GitHub Actions sẽ tự build `.exe`, tạo release `v1.0.1` và đăng file cài lên đó. App đã cài sẽ tự thấy bản mới.
+
+Cũng có thể chạy tay: tab **Actions → Build & Release (Windows) → Run workflow**.
 
 ## Chạy khi phát triển
 
