@@ -1,8 +1,8 @@
 {
   "name": "py-num-ide",
   "productName": "Py-num IDE",
-  "version": "1.1.0",
-  "description": "Trình code Python gọn nhẹ: chạy code, chạy từng dòng xem biến, luyện đoán kết quả, đồng bộ GitHub.",
+  "version": "1.1.1",
+  "description": "Py-num IDE",
   "main": "main.js",
   "author": "C-num (cnumtaken)",
   "license": "MIT",

@@ -19,6 +19,19 @@ const SMOKE = process.env.PYNUM_SMOKE === '1';
 let win = null;
 let allowClose = false;
 
+// Ghi nhật ký lỗi vào %APPDATA%/Py-num IDE/logs/main.log để chẩn đoán khi app không mở được
+function log(...a) {
+  try {
+    const dir = path.join(app.getPath('userData'), 'logs');
+    fs.mkdirSync(dir, { recursive: true });
+    const f = path.join(dir, 'main.log');
+    try { if (fs.statSync(f).size > 512 * 1024) fs.renameSync(f, `${f}.old`); } catch { /* chưa có */ }
+    fs.appendFileSync(f, `[${new Date().toISOString()}] ${a.map((x) => (x instanceof Error ? x.stack : String(x))).join(' ')}\n`);
+  } catch { /* bỏ qua */ }
+}
+process.on('uncaughtException', (e) => log('uncaughtException', e));
+process.on('unhandledRejection', (e) => log('unhandledRejection', e));
+
 // ---------- Đường dẫn ----------
 const resDir = app.isPackaged ? process.resourcesPath : path.join(__dirname, 'resources');
 const userDir = () => app.getPath('userData');
@@ -76,7 +89,19 @@ function createWindow() {
   });
   Menu.setApplicationMenu(null);
   win.loadFile(path.join(__dirname, 'src', 'index.html'));
-  win.once('ready-to-show', () => win.show());
+  // Hiện cửa sổ ngay khi có thể. Không chỉ dựa vào 'ready-to-show' vì trên một số máy Windows sự kiện này không đến.
+  const reveal = (why) => {
+    if (!win || win.isDestroyed() || win.isVisible()) return;
+    log('hiện cửa sổ:', why);
+    win.show();
+  };
+  win.once('ready-to-show', () => reveal('ready-to-show'));
+  win.webContents.once('did-finish-load', () => reveal('did-finish-load'));
+  setTimeout(() => reveal('hết thời gian chờ'), 3000);
+  win.webContents.on('render-process-gone', (_e, d) => { log('render-process-gone', JSON.stringify(d)); if (!allowClose && d.reason !== 'clean-exit') win.reload(); });
+  win.webContents.on('unresponsive', () => log('renderer không phản hồi'));
+  win.webContents.on('did-fail-load', (_e, code, desc) => log('did-fail-load', code, desc));
+  win.webContents.on('console-message', (_e, level, message, line, src) => { if (level >= 3) log('renderer lỗi:', message, `${path.basename(src || '')}:${line}`); });
   win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('before-input-event', (e, input) => {
     if (input.type === 'keyDown' && input.key === 'F12' && !app.isPackaged) win.webContents.toggleDevTools();
@@ -105,6 +130,7 @@ function smokeTest() {
         await new Promise((r) => setTimeout(r, Number(process.env.PYNUM_SMOKE_WAIT || 1500)));
         const img = await win.webContents.capturePage();
         fs.writeFileSync(process.env.PYNUM_SMOKE_OUT || '/tmp/pynum.png', img.toPNG());
+        logs.push(`visible=${win.isVisible()}`);
       } catch (e) { logs.push('SMOKE ERROR ' + e); }
       fs.writeFileSync('/tmp/pynum-console.log', logs.join('\n'));
       allowClose = true; app.quit();
@@ -116,8 +142,15 @@ function smokeTest() {
 if (!app.requestSingleInstanceLock() && !SMOKE) {
   app.quit();
 } else {
-  app.on('second-instance', () => { if (win) { if (win.isMinimized()) win.restore(); win.focus(); } });
+  app.on('second-instance', () => {
+    log('mở thêm lần nữa');
+    if (!win || win.isDestroyed()) { createWindow(); return; }
+    if (!win.isVisible()) win.show();
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  });
   app.whenReady().then(() => {
+    log(`khởi động ${app.getVersion()} (${process.platform} ${os.release()})`);
     loadSettings();
     fs.mkdirSync(settings.workspace, { recursive: true });
     seedWorkspace();

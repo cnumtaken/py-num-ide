@@ -13,7 +13,7 @@ contextBridge.exposeInMainWorld('pynum', {
     info: inv('app:info'), pythonVersion: inv('app:pythonVersion'), closeConfirmed: inv('app:closeConfirmed'),
     setTheme: inv('app:setTheme'), openExternal: inv('app:openExternal'), copy: inv('app:copy'), reveal: inv('app:reveal'),
     onBeforeClose: on('app:before-close'),
-    setZoom: (f) => webFrame.setZoomFactor(Math.max(0.7, Math.min(2, Number(f) || 1))),
+    setZoom: (f) => { const z = Math.max(0.7, Math.min(2, Number(f) || 1)); if (Math.abs(webFrame.getZoomFactor() - z) > 0.001) webFrame.setZoomFactor(z); },
     pathForFile: (f) => { try { return webUtils.getPathForFile(f); } catch { return null; } },
   },
   settings: { get: inv('settings:get'), set: inv('settings:set'), defaults: inv('settings:defaults') },
